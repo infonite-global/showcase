@@ -113,6 +113,20 @@ infonite-brand/
 
 ---
 
+## 🧱 Styles and third-party assets
+
+The Showcase loads nothing from a CDN: a resolver that refuses one leaves the pages unstyled.
+
+- **Tailwind** is a static sheet, `css/tailwind.css`, built from the classes the pages and scripts
+  use. **After adding a Tailwind class anywhere, run `./scripts/build-tailwind.sh` and bump the
+  sheet's `?v=` in the pages**: a class missing from the sheet renders unstyled.
+  `./scripts/build-tailwind.sh --check` fails when the sheet is out of date. A class a script
+  composes at runtime goes in `safelist` (`tailwind.config.js`).
+- **Font Awesome, highlight.js and Twemoji** live in `assets/vendor/`, one directory per version.
+  Its `README.md` says where each came from.
+
+---
+
 ## 📄 License
 
 © 2026 INFONITE TECHNOLOGIES SL. All rights reserved.

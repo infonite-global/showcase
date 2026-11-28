@@ -1,0 +1,28 @@
+{
+  "s": "NjhmMTM1NDI5N2ZmZTBlOTk5NjIyNThjOmw4TFk2TFczemdnMVdKRzZ2bzEwR3Q0NE9QdHNISWg4TTJKMUhpVWduMkRFcFN2bHA3QVo1MUhzdkVuT05qa3k=",
+  "ht": "production",
+  "fs": {
+    "financial-rider": {
+      "ending": {
+        "preset": "infonite",
+        "tab": "redirect",
+        "url": "https://infonite.dev",
+        "path": "",
+        "dial": "34",
+        "number": "",
+        "text": "I want to apply for my loan. Session ID: {session_id}"
+      }
+    },
+    "es-public-administration": {
+      "ending": {
+        "preset": "infonite",
+        "tab": "redirect",
+        "url": "https://infonite.dev",
+        "path": "",
+        "dial": "34",
+        "number": "",
+        "text": "I want to apply for my loan. Session ID: {session_id}"
+      }
+    }
+  }
+}

@@ -12,8 +12,7 @@
 <link href="../../assets/favicon/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png"/>
 <link href="../../assets/favicon/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png"/>
 <link href="../../assets/favicon/site.webmanifest" rel="manifest"/>
-<script src="https://cdn.tailwindcss.com"></script>
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<link href="../../assets/vendor/fontawesome-free-6.4.0/css/all.min.css" rel="stylesheet">
 <link href="../../css/glass.css" rel="stylesheet">
 <link href="../../css/rider.css?v=1" rel="stylesheet">
 <link href="../../css/session-ending.css?v=2" rel="stylesheet">
@@ -265,6 +264,7 @@
     </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet">
 </link></link>
+<link href="../../css/tailwind.css?v=1" rel="stylesheet"/>
 </head>
 <body class="bg-slate-50 min-h-screen">
 <div class="flex flex-col min-h-screen w-full">
@@ -833,7 +833,7 @@
           <div class="w-20 h-20 rounded-full bg-red-50 border-[4px] border-red-100 flex items-center justify-center mb-6 shadow-inner">
              <i class="fa-solid fa-triangle-exclamation text-4xl text-red-500 pt-1"></i>
           </div>
-          <h4 class="font-black text-slate-900 text-xl tracking-tight mb-2 text-red-900">Initialization Failed</h4>
+          <h4 class="font-black text-xl tracking-tight mb-2 text-red-900">Initialization Failed</h4>
           <p class="text-xs text-slate-600 max-w-[320px] leading-relaxed mb-6">The session could not be created. Review the error details below.</p>
 
           <div class="w-full bg-red-50 border border-red-200 rounded-xl p-4 shadow-sm mb-6 text-left">
@@ -1051,7 +1051,7 @@
         <div class="w-16 h-16 rounded-full bg-red-50 border-[4px] border-red-100 flex items-center justify-center mb-6 shadow-inner">
            <i class="fa-solid fa-triangle-exclamation text-3xl text-red-500 pt-0.5"></i>
         </div>
-        <h4 class="font-black text-slate-900 text-lg tracking-tight mb-2 text-red-900">Import Failed</h4>
+        <h4 class="font-black text-lg tracking-tight mb-2 text-red-900">Import Failed</h4>
         <p class="text-xs text-slate-600 max-w-[280px] leading-relaxed mb-6" id="import-error-msg">The session could not be fetched. Check the Session ID or connection credentials.</p>
         <div class="flex items-center gap-3 w-full">
             <button class="flex-1 bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-bold py-3 rounded-xl text-[10px] uppercase tracking-widest transition-all shadow-sm" onclick="showImportFormView()">
@@ -1072,8 +1072,8 @@
 <script src="../../js/flows-manager.js?v=7"></script>
 <script src="../../js/status.js"></script>
 <script src="../../js/rider.js?v=1"></script>
-<script src="../../js/financial-rider-entities.js?v=3"></script>
-<script src="../../js/session-ending.js?v=2"></script>
+<script src="../../js/financial-rider-entities.js?v=4"></script>
+<script src="../../js/session-ending.js?v=3"></script>
 <script src="../../js/session-capabilities.js?v=1"></script>
 <script src="../../js/session-launcher.js?v=2"></script>
 <script src="../../js/session-request.js?v=1"></script>

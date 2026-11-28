@@ -29,10 +29,13 @@
     const $ = (id) => document.getElementById(id);
     const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 
+    /** Where the site keeps Twemoji's flags, resolved against this script's own URL so it holds on every page. */
+    const TWEMOJI_SVG_BASE = new URL('../assets/vendor/twemoji-14.0.2/svg/', document.currentScript.src).href;
+
     /** A country's flag, drawn by Twemoji from its ISO code: an emoji flag does not show on every system. */
     function flagUrl(iso) {
         const points = [...String(iso).toUpperCase()].map(letter => (0x1f1e6 + letter.charCodeAt(0) - 65).toString(16));
-        return `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${points.join('-')}.svg`;
+        return `${TWEMOJI_SVG_BASE}${points.join('-')}.svg`;
     }
 
     /** The flow the page mounted it for: its store, its docs and the event its widget posts. */
