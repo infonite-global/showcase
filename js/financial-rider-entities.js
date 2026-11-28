@@ -23,7 +23,7 @@ const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, char => `&#$
 
 /**
  * Where the Direct Executions API answers for this environment: the widgets host with "clients" in
- * its place (widgets.infonite.tech → clients.infonite.tech), and on a developer's machine the port
+ * its place (widgets.infonite.io → clients.infonite.io), and on a developer's machine the port
  * beside it (2283 → 2282).
  */
 function clientsApiUrl(widgetUrl) {

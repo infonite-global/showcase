@@ -4,7 +4,7 @@ const DEFAULT_CONFIG_ITEM = {
     id: "default",
     name: "No Application",
     secret: "",
-    widgetUrl: "https://widgets.infonite.tech",
+    widgetUrl: "https://widgets.infonite.io",
     primaryColor: "#00a76f",
     darkColor: "#1C252E",
     logo_square_light_base64: null,
@@ -27,7 +27,7 @@ const STORAGE_KEY = "infonite_configs";
 // or a saved environment that names one of them never carries its own URL (and one that does
 // is ignored); only `custom` brings a URL, and without one it is incomplete.
 const HOST_URLS = {
-    production: "https://widgets.infonite.tech",
+    production: "https://widgets.infonite.io",
     develop: "https://widgets-dev.infonite.tech"
 };
 
@@ -39,19 +39,82 @@ function resolveHost(hostType, widgetUrl) {
     return url ? { hostType: ht, widgetUrl: url } : null;
 }
 
+// Production's host before the APIs moved to .io: environments saved then still carry it.
+const LEGACY_PRODUCTION_URL = "https://widgets.infonite.tech";
+
+/** The host of an environment saved before environments named theirs, read from its URL. */
+function inferHostType(widgetUrl) {
+    const url = (widgetUrl || "").trim().replace(/\/+$/, "");
+    if (url === HOST_URLS.develop) return "develop";
+    if (url === HOST_URLS.production || url === LEGACY_PRODUCTION_URL) return "production";
+    return "custom";
+}
+
+// A saved environment as it runs. A named host takes its URL from HOST_URLS on EVERY read, never
+// from what was stored, so moving a host is one line there and no saved environment keeps the old
+// one; only `custom` keeps its own URL. The host is inferred from the stored item before the
+// defaults are merged in, or every legacy item would read as production.
+function normalizeConfigItem(item) {
+    const hostType = item.hostType || inferHostType(item.widgetUrl);
+    const resolved = resolveHost(hostType, item.widgetUrl) || { hostType, widgetUrl: (item.widgetUrl || "").trim() };
+    return { ...DEFAULT_CONFIG_ITEM, ...item, ...resolved };
+}
+
+// When a saved environment's host moves, what this browser keeps for it under the old host moves
+// too: its session histories (merged with any the new host already has, by session id) and its
+// flow settings (the new host's win). Unless another environment of the same app still lives on
+// the old host, which keeps them.
+function moveEnvironmentKeys(appId, fromEnv, toEnv, list) {
+    if (!appId || fromEnv === toEnv) return;
+    if (list.some(cfg => cfg.appId === appId && environmentKey(cfg) === fromEnv)) return;
+    ["infonite_sessions_", "infonite_flow_settings_"].forEach(family => {
+        const from = `${family}${fromEnv}_${appId}_`;
+        const to = `${family}${toEnv}_${appId}_`;
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith(from)) keys.push(key);
+        }
+        keys.forEach(key => {
+            const target = to + key.slice(from.length);
+            const moving = localStorage.getItem(key);
+            const there = localStorage.getItem(target);
+            if (there === null) {
+                localStorage.setItem(target, moving);
+            } else if (family === "infonite_sessions_") {
+                try {
+                    const kept = JSON.parse(there);
+                    const seen = new Set(kept.map(s => s && s.session_id));
+                    const extra = JSON.parse(moving).filter(s => !(s && seen.has(s.session_id)));
+                    localStorage.setItem(target, JSON.stringify(kept.concat(extra)));
+                } catch (e) {
+                    return; // unreadable: both stay where they are
+                }
+            }
+            localStorage.removeItem(key);
+        });
+    });
+}
+
 function getStorageData() {
     const defaultData = {
         activeId: "default",
         list: [DEFAULT_CONFIG_ITEM]
     };
-    
+
     try {
         const storedStr = localStorage.getItem(STORAGE_KEY);
         if (storedStr) {
             const parsed = JSON.parse(storedStr);
             if (!parsed.list || parsed.list.length === 0) return defaultData;
-            // Upgrade legacy items if needed
-            parsed.list = parsed.list.map(item => ({...DEFAULT_CONFIG_ITEM, ...item}));
+            const stored = parsed.list;
+            parsed.list = stored.map(normalizeConfigItem);
+            // written back once, the first read after a host moved, so its keys move with it
+            const moved = stored.filter((item, i) => item.widgetUrl !== parsed.list[i].widgetUrl || item.hostType !== parsed.list[i].hostType);
+            if (moved.length) {
+                stored.forEach((item, i) => moveEnvironmentKeys(item.appId, environmentKey(item), environmentKey(parsed.list[i]), parsed.list));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+            }
             return parsed;
         }
     } catch(e) {
@@ -731,7 +794,7 @@ function openEditor(id = null) {
     const data = InfoniteConfigManager.getStorageData();
     const DEFAULT_CONFIG_ITEM = InfoniteConfigManager.DEFAULT_CONFIG_ITEM;
     const isNew = !id;
-    const config = isNew ? { ...DEFAULT_CONFIG_ITEM, name: "New Environment", id: crypto.randomUUID(), secret: "", widgetUrl: "https://widgets.infonite.tech", hostType: "production", isMock: false } : data.list.find(c => c.id === id);
+    const config = isNew ? { ...DEFAULT_CONFIG_ITEM, name: "New Environment", id: crypto.randomUUID(), secret: "", widgetUrl: "https://widgets.infonite.io", hostType: "production", isMock: false } : data.list.find(c => c.id === id);
     
     if (!config) return; 
 
@@ -786,7 +849,7 @@ function openEditor(id = null) {
     // Extrapolate hostType for legacy configs if missing
     let loadedHostType = config.hostType;
     if(!loadedHostType) {
-        if(config.widgetUrl === "https://widgets.infonite.tech") loadedHostType = "production";
+        if(config.widgetUrl === "https://widgets.infonite.io" || config.widgetUrl === "https://widgets.infonite.tech") loadedHostType = "production";
         else if(config.widgetUrl === "https://widgets-dev.infonite.tech") loadedHostType = "develop";
         else loadedHostType = "custom";
     }
@@ -850,7 +913,7 @@ function selectHostType(type) {
         
         if(type === 'custom') {
             customUrlContainer.classList.remove('hidden');
-            if(hostCustomInput.value === 'https://widgets.infonite.tech' || hostCustomInput.value === 'https://widgets-dev.infonite.tech') {
+            if(hostCustomInput.value === 'https://widgets.infonite.io' || hostCustomInput.value === 'https://widgets-dev.infonite.tech') {
                 hostCustomInput.value = ''; // clear fixed urls if switching to custom to avoid confusion
             }
         } else {
@@ -899,14 +962,14 @@ async function saveCurrentConfig() {
     
     // Resolve URL from HostType UI
     if(newConfig.hostType === "production") {
-        newConfig.widgetUrl = "https://widgets.infonite.tech";
+        newConfig.widgetUrl = "https://widgets.infonite.io";
         document.getElementById("config-widget-url").value = newConfig.widgetUrl;
     } else if(newConfig.hostType === "develop") {
         newConfig.widgetUrl = "https://widgets-dev.infonite.tech";
         document.getElementById("config-widget-url").value = newConfig.widgetUrl;
     } else {
         newConfig.widgetUrl = document.getElementById("config-widget-url").value.trim();
-        if(newConfig.widgetUrl === "https://widgets.infonite.tech" || newConfig.widgetUrl === "https://widgets-dev.infonite.tech") {
+        if(newConfig.widgetUrl === "https://widgets.infonite.io" || newConfig.widgetUrl === "https://widgets-dev.infonite.tech") {
             // Self correcting mapping
             newConfig.hostType = newConfig.widgetUrl.includes("dev") ? "develop" : "production";
             document.getElementById("target-host-type").value = newConfig.hostType;
@@ -1140,7 +1203,7 @@ async function handleManualSync() {
     
     // Resolve URL from HostType UI before asserting
     if(targetHost === "production") {
-        widgetUrl = "https://widgets.infonite.tech";
+        widgetUrl = "https://widgets.infonite.io";
         document.getElementById("config-widget-url").value = widgetUrl;
     } else if(targetHost === "develop") {
         widgetUrl = "https://widgets-dev.infonite.tech";
