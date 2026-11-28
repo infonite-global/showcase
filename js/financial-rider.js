@@ -29,17 +29,18 @@ const FR_MARKETS = [
     { code: 'CO', name: 'Colombia' }
 ];
 
+// In the order the demo offers them: the individual's banking first, companies last
 const FR_ENTITY_TYPES = [
     { code: 'retail', name: 'Retail', hint: 'Banking for individuals', icon: 'fa-solid fa-user' },
-    { code: 'corporate', name: 'Corporate', hint: 'Banking for companies', icon: 'fa-solid fa-briefcase' },
+    { code: 'retailer_service', name: 'Retailer services', hint: 'Card issuers and consumer finance', icon: 'fa-solid fa-store' },
     { code: 'private', name: 'Private', hint: 'Private banking', icon: 'fa-solid fa-gem' },
     { code: 'investment', name: 'Investment', hint: 'Investment services', icon: 'fa-solid fa-chart-line' },
-    { code: 'retailer_service', name: 'Retailer services', hint: 'Card issuers and consumer finance', icon: 'fa-solid fa-store' }
+    { code: 'corporate', name: 'Corporate', hint: 'Banking for companies', icon: 'fa-solid fa-briefcase' }
 ];
 
 // One market per demo session: the API takes several, the demo offers them one at a time
 const FR_DEFAULT_MARKET = 'ES';
-const FR_DEFAULT_ENTITY_TYPES = ['retail'];
+const FR_DEFAULT_ENTITY_TYPES = ['retail', 'retailer_service'];
 const FR_MAX_CONNECTIONS = [1, 2, 3];
 
 document.addEventListener("DOMContentLoaded", () => {
