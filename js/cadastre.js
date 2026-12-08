@@ -117,8 +117,8 @@
     const SIDE_LETTERS = { d: 'right', i: 'left', c: 'centre' };
     /**
      * How the service reads a part a person wrote, as far as the page can be sure of it: case,
-     * accents and zeros apart, a floor's sign or ordinal ending, and the spellings its own fields
-     * suggest. Any other text reads as itself. For the page's own reckoning only — what is sent
+     * accents and zeros apart, a floor's sign or the ending of a counted one (`2º`, `3rd`), and the
+     * spellings its own fields suggest. Any other text reads as itself. For the page's own reckoning only — what is sent
      * is never rewritten with it: the service is the one that reads.
      */
     const READ_WORDS = {
@@ -126,9 +126,14 @@
         door: { izquierda: 'left', izda: 'left', izq: 'left', derecha: 'right', dcha: 'right', centro: 'centre' },
     };
     function readAs(part, text) {
-        const raw = String(text ?? '').trim();
+        const whole = String(text ?? '');
+        // past what the service reads the same way — its 60 characters, its own white space — a text reads as itself
+        if (whole.length > 60 || /[^\x20-\x7eºª°À-ÿ]/.test(whole)) return whole;
+        const raw = whole.trim();
         const signed = part === 'floor' && /^-\s*0*(\d{1,6})$/.exec(raw);
         if (signed) return String(-Number(signed[1]));
+        // a floor written with its door («1 A», «1-2», «1°A») is two parts to the service: it reads as itself
+        if (part === 'floor' && /\d.*[\s,\-/°][^\s,\-/°]+$/.test(raw)) return raw.toLowerCase();
         let folded = raw.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^0-9a-z]+/g, '');
         if (part === 'door') folded = folded.replace(/^(?:puerta|pta|door)(?=.)/, '');
         const words = READ_WORDS[part] || {};
@@ -644,9 +649,11 @@
         const found = values.filter(value => R.fold(value.value).startsWith(query) || (side && R.fold(value.value) === side)
             || readAs(choice.part, value.value) === readAs(choice.part, typed)
             || own(value).split(' ').some(word => word !== name && word.startsWith(query)));
-        if (found.length) return found;
-        // the part's own name: every value while it is being written, the whole label once a value follows it
-        return name.startsWith(query) ? values : values.filter(value => R.fold(value.label).startsWith(query));
+        // the whole label being written («floor 1» on the way to «floor 10») keeps every value whose label starts that way
+        const labelled = values.filter(value => R.fold(value.label).startsWith(query));
+        if (found.length) return name && query.startsWith(`${name} `) ? values.filter(value => found.includes(value) || labelled.includes(value)) : found;
+        // the part's own name: every value while it is being written
+        return name.startsWith(query) ? values : labelled;
     }
 
     /**
@@ -706,7 +713,8 @@
         // a shop has no staircase: the figures of a question count only the properties that carry the part
         const without = Math.max(0, total - listOf(item.choice.values).reduce((sum, value) => sum + (Number(value.units) || 0), 0));
         const lacking = without ? `<p class="cad-q-note">${without} of the ${total} ${without === 1 ? 'has' : 'have'} no ${esc(lower)}${canSkip ? `: skip it to reach ${without === 1 ? 'it' : 'them'}` : ` — pick ${without === 1 ? 'it' : 'yours'} in the answer`}.</p>` : '';
-        const same = kept.same === item.part ? '<p class="cad-q-note">The address already says that, and it does not tell these apart: pick yours in the answer.</p>' : '';
+        const same = kept.same === item.part ? '<p class="cad-q-note">The address already says that, and it does not tell these apart: pick yours in the answer.</p>'
+            : kept.same === `${item.part}:asked` ? '<p class="cad-q-note">That finds the same properties as before, and does not tell these apart: pick yours in the answer.</p>' : '';
         const skip = canSkip
             ? `<button type="button" class="cad-link-btn" data-q-skip="${esc(item.part)}" title="Goes on to the next question: this one can be asked again">${without ? `No ${esc(lower)}, or not sure? Skip it` : 'Not sure? Skip it'}</button>` : '';
         return `<li class="cad-q is-open">
@@ -871,10 +879,18 @@
             // a search ranks: a property silent on a part beats one that carries another value of it. So a part
             // the address said, that no property with this answer carries and only some of them record, goes
             const picked = rows.filter(row => partOf(row, part)?.value === value);
-            PART_ORDER.filter(name => name !== part && body.address[name]).forEach(name => {
+            const said = PART_ORDER.filter(name => name !== part && body.address[name]);
+            const fits = (name, item) => (name === 'floor' && written.length > 1 ? [body.address.floor, ...written] : [body.address[name]])
+                .some(word => [item.value, item.label].some(text => R.fold(text) === R.fold(word)) || readAs(name, word) === readAs(name, item.value));
+            // properties with this answer that record as many of the parts sent, and fit as many, weigh the same: the search
+            // keeps them together, and taking a part out is what would part them. Not reckoned for an answer the address had
+            // given already — it adds nothing — nor over a floor written with its door, read another way afterwards
+            const weight = (row) => said.reduce(([had, fit], name) => { const item = partOf(row, name); return [had + (item ? 1 : 0), fit + (item && fits(name, item) ? 1 : 0)]; }, [0, 0]).join();
+            const fresh = !(list.body.address[part] && readAs(part, list.body.address[part]) === readAs(part, value));
+            const level = fresh && written.length < 2 && new Set(picked.map(weight)).size < 2;
+            said.forEach(name => {
                 const items = picked.map(row => partOf(row, name));
-                const words = name === 'floor' && written.length > 1 ? [body.address.floor, ...written] : [body.address[name]];
-                const carried = items.some(item => item && words.some(word => [item.value, item.label].some(text => R.fold(text) === R.fold(word)) || readAs(name, word) === readAs(name, item.value)));
+                const carried = level || items.some(item => item && fits(name, item));
                 if (!carried && items.some(Boolean) && !items.every(Boolean)) drop.push(name);
             });
         }
@@ -896,13 +912,13 @@
         const form = $('#cad-panel-address');
         [part, ...drop, ...(floor ? ['floor'] : []), ...(door ? ['door'] : [])].forEach(name => { if (form.elements[name]) form.elements[name].value = body.address[name] || ''; });
         if (value && MORE_FIELDS.includes(part)) $('#cad-address-more').open = true;
-        // a spelling only the service reads («iz» for left): the answer that comes back as it was says the address had said it
+        // an answer that comes back as it was told nothing apart — a spelling only the service reads («iz» for left), a value no property carries
         const told = (data) => JSON.stringify([data?.match, data?.total, listOf(data?.candidates).map(row => row.cadastral_reference), data?.choices]);
         const before = told(list.entry.data);
         search(state.mode, body, { asking: kept, stay: true }).then(() => {
             const now = state.answers[state.mode].list;
             if (value && now?.body === body && now.entry?.ok && told(now.entry.data) === before) {
-                kept.same = part;
+                kept.same = `${part}:asked`;
                 redrawQuestions(questionsHome(now)?.querySelector('[data-questions]'));
             }
             after();
@@ -1135,9 +1151,16 @@
         // the provinces that answer today are read off the coverage: the first step and the address form's list
         if (!state.regionsEntry) fillRegionList(quickRegions(), { partial: true });
         if (state.steps && !state.steps.region && state.steps.start === 'region') renderStepOptions('region');
-        // a first step's hint drawn before the coverage said its cadastre is not live is taken back
-        ['region', 'postal'].forEach(key => { if (!stepHint(key)) $(`[data-step-hint="${key}"]`)?.remove(); });
-        if (!stepHint('postal')) { const input = $('[data-postal-form] input'); if (input) input.placeholder = STEP_TEXT.postal.placeholder; }
+        // the open step's hint follows what the coverage says now: taken back where its cadastre is not live, drawn where it is and was not
+        const open = state.steps && stepPlan().find(step => step.open)?.key;
+        const options = open && $('#cad-steps .cad-typeahead') && $(`[data-step-options="${open}"]`);
+        if (options) {
+            const drawn = $(`[data-step-hint="${open}"]`);
+            if (!stepHint(open)) drawn?.remove();
+            else if (!drawn) options.insertAdjacentHTML('beforebegin', hintButton(open));
+        }
+        const postal = $('[data-postal-form] input');
+        if (postal) postal.placeholder = stepHint('postal')?.value || STEP_TEXT.postal.placeholder;
     }
 
     const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -1469,10 +1492,16 @@
         if (open) renderStepOptions(open.key);
     }
 
+    /** A step's hint as its button — or nothing, where `stepHint` has none. */
+    function hintButton(name) {
+        const found = stepHint(name);
+        return found ? `<button type="button" class="cad-hint" data-step-hint="${name}">${icon('fa-solid fa-wand-magic-sparkles')} ${esc(found.shown)}</button>` : '';
+    }
+
     function stepBody(key) {
         const s = state.steps;
         const text = STEP_TEXT[key];
-        const hint = (name) => { const found = stepHint(name); return found ? `<button type="button" class="cad-hint" data-step-hint="${name}">${icon('fa-solid fa-wand-magic-sparkles')} ${esc(found.shown)}</button>` : ''; };
+        const hint = hintButton;
         if (key === 'unit') return '<div class="cad-step-options" data-step-options="unit"></div>';
         if (key === 'postal') {
             return `<form class="cad-typeahead" data-postal-form>
@@ -1546,8 +1575,9 @@
         if (s.pending[key] !== token) {
             // a later keystroke won: the whole list of the same place is kept all the same, and shown while too few letters are typed
             if (whole && (s.placed[key] || 0) === placed && entry.ok && !entry.data?.truncated) {
-                s.whole[key] = entry;
-                if (!canAsk(key) && !s.asked[key]) { s.answers[key] = entry; renderStepOptions(key); }
+                // the first one in is the one filtered on screen: a twin of it changes nothing, and the refusal of what was typed since stays
+                if (!s.whole[key]) s.whole[key] = entry;
+                if (!canAsk(key) && !s.asked[key] && (!s.answers[key] || !(s.typed[key] || '').trim())) { s.answers[key] = s.whole[key]; renderStepOptions(key); }
             }
             return null;
         }
@@ -1646,7 +1676,7 @@
         const s = state.steps;
         const options = listOf(s.answers[key]?.data?.options);
         // as the service's `starts_with` reads: letters and digits alone, the name from any of its words on
-        const letters = (text) => R.fold(text).replace(/[^0-9a-z]+/g, '');
+        const letters = (text) => R.fold(String(text ?? '').normalize('NFKD')).replace(/[^0-9a-z]+/g, '');
         const query = letters(s.typed[key] || '');
         if (!query || !showsWhole(key)) return options;
         return options.filter(option => {
@@ -1788,7 +1818,9 @@
             const first = groups && (i === 0 || (answersIn(options[i - 1]) === false) !== off);
             return `${first ? group(off) : ''}${optionButton(key, option, i)}`;
         }).join('');
-        const sandboxOnly = !isProduction() && ['postal', 'municipality', 'street'].includes(key);
+        // a whole list filtered here to none by a text about to be asked is not the service's «nothing»: it has not read that text yet
+        const sandboxOnly = !isProduction() && ['postal', 'municipality', 'street'].includes(key)
+            && !(showsWhole(key) && canAsk(key) && listOf(entry.data?.options).length);
         // an empty list says why when the page can tell: a kind of street alone, or its start, is never what finds one
         const whole = !!MIN_LETTERS[key] && showsWhole(key);
         const text = (s.typed[key] || '').trim();
@@ -1800,7 +1832,7 @@
             : sandboxOnly
                 ? `Nothing here for a sandbox application: it only finds its one invented building, ${esc(SANDBOX.label)}. A production application is answered from the real cadastres.`
                 : key === 'postal' ? 'No town has this postal code.'
-                    : whole ? (text ? 'None of the names listed starts with that. Press Enter to ask the service: it also reads their other official names.' : 'The cadastre records nothing here.')
+                    : whole ? (text && listOf(entry.data?.options).length ? 'None of the names listed starts with that. Press Enter to ask the service: it also reads their other official names.' : 'The cadastre records nothing here.')
                         : state.stepsMatch !== 'starts_with' && MIN_LETTERS[key] ? 'Nothing resembles that.' : 'Nothing starts with that.'}</p>${MIN_LETTERS[key] && !whole && (kind || !sandboxOnly) ? allLink(key) : ''}` : '';
         const intro = key === 'postal' && options.length
             ? `<p class="cad-step-sub">The towns this postal code covers. Pick one to look only among its streets, or go on with all of them.</p>` : '';
