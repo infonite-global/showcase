@@ -1,9 +1,22 @@
 /**
  * cadastre.js
- * The Cadastre API, end to end (apis/cadastre.html): three ways in — an address already split into
- * its parts, a cadastral reference, and the step-by-step narrowing — each ending on ONE property,
- * read and shown with the citation its cadastre asks for; the coverage; every answer of the visit
- * with its `x-request-id`. Reports on an answer are switched off (`REPORTS`, below).
+ * The Cadastre API, end to end (apis/cadastre.html), read from the most practical to the most
+ * technical: what it does, where it answers today, then three ways in to ONE property — ordered
+ * by who holds the address — and, last, what an integration reads («Under the hood»).
+ *
+ * The three ways in:
+ * 1. Step by step (the default): a person filling in a form. Every field is a list read from the
+ *    cadastre (`GET /addresses/…`), so the path always ends on a real property.
+ * 2. Cadastral reference: someone holding it, from a receipt or a deed.
+ * 3. Address on file: an address that already exists as data (a CRM record, a document), sent
+ *    split into its parts with nobody there to choose from lists — which is why its fields
+ *    suggest nothing: it is matched however it is written and answers with a `probability`.
+ *
+ * Two readings of the same page, one switch («API details», `state.details`): off, the answers
+ * in plain words; on, what an integration reads beside each of them — the endpoint, the parameter
+ * names, the codes, the `x-request-id`, how long it took. Anything technical is marked `cad-tech`
+ * and hidden by the stylesheet while the switch is off; the calls log shows it always, and the
+ * JSON and the cURL of an answer stay beside it either way.
  *
  * What it talks to:
  * - the environment in use (js/config.js): its application secret goes in `X-APP-SECRET` and
@@ -14,12 +27,15 @@
  *   is kept like a flow's setting (`cadastre`), goes when the environment is deleted, and travels
  *   in its setup link.
  *
- * Two sets of examples, picked on the page (`Examples`): the sandbox's invented building
+ * Two sets of examples, picked on the page: the sandbox's invented building
  * (infonite.cadastre.sandbox) — ADIBIDE KALEA 7, Donostia, nobody lives there — or real addresses
  * for a production application, answered from the cadastres that are live: PUBLIC buildings at
  * the building level only (`REAL_ADDRESS_EXAMPLES`), as an example never points at a real
  * person's home. The page needs only the Cadastre API: it asks no other service which environment
  * an application is in, and follows the one the showcase already knows until the person picks.
+ *
+ * Every call is counted as usage of the application: a list is asked for when a step opens and
+ * when typing pauses, never on each keystroke, and nothing is called «just to detect».
  *
  * A search's candidates carry `probability`: each one's bar, and the answer's share of 1 with what
  * is left to «none of these» — read as a ranking with a scale, never as a percentage.
@@ -81,10 +97,10 @@
     const LABEL_LANGUAGES = ['en', 'es'];
 
     const MATCHES = {
-        reference: { tone: 'is-ok', icon: 'fa-solid fa-barcode', title: 'Reference found', text: 'The cadastral reference you sent names this property.' },
-        unit: { tone: 'is-ok', icon: 'fa-solid fa-door-open', title: 'Unit found', text: 'The building’s properties that have the parts you sent — one, or the few left to choose from (a staircase alone still has its floors).' },
-        building: { tone: 'is-info', icon: 'fa-solid fa-building', title: 'Building found — pick the unit', text: 'The building was found and no unit part narrowed it — none was sent, or the building has no unit with it — so these are its properties for your user to choose from: the most probable first, and among equals, dwellings first.' },
-        none: { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: 'Nothing found', text: 'An empty list is an answer, not an error, and it has its own x-request-id like any other.' },
+        reference: { tone: 'is-ok', icon: 'fa-solid fa-barcode', title: 'Reference found', text: 'This is the property that reference names.' },
+        unit: { tone: 'is-ok', icon: 'fa-solid fa-door-open', title: 'Found, down to the property', text: 'The address matched with the floor, door or staircase sent: one property, or the few left to choose from.' },
+        building: { tone: 'is-info', icon: 'fa-solid fa-building', title: 'Found the building — which property?', text: 'The street and number matched, and nothing sent says which of its properties: here they are, the most probable first. The questions below narrow them.' },
+        none: { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: 'Nothing found', text: 'Nothing in the cadastre answers to that. An empty answer is an answer, not an error: your form lets the person type the data.' },
     };
 
     const VERDICTS = [
@@ -119,7 +135,7 @@
 
     /** What each refusal means to the person trying the API: the code before the `@` never changes. */
     const REFUSALS = {
-        cadastre_unavailable: (subject) => `The cadastre that would answer is not loaded today${subject ? ` (${subject})` : ''}. Not a failure of the request: a client falls back to letting their user type the data, and the coverage says which cadastres answer.`,
+        cadastre_unavailable: () => 'The cadastre that would answer is not loaded today. Not a failure of the request: a client falls back to letting their user type the data, and the coverage says which cadastres answer.',
         insufficient_capabilities: (subject) => `This production application does not hold ${subject === 'product:cadastre' ? 'Cadastre' : subject || 'the capability'} for production. A sandbox application is never refused for it.`,
         property_not_found: () => 'No property with that reference in that cadastre.',
         street_not_found: () => 'No street with that street_id — send it exactly as a street option named it. An id from another publication is not one either.',
@@ -127,13 +143,19 @@
         feedback_not_found: () => 'No report with that id for this application.',
         feedback_limit_reached: () => 'That answer already holds the most reports one answer accepts (five).',
         not_authenticated: () => 'The request carried no application secret.',
-        invalid_application_secret: () => 'The Cadastre API does not know this application secret. Check that the environment and the service are the same deployment.',
+        invalid_application_secret: () => 'The application secret is not in the format the API expects: check that it was copied whole.',
+        unauthorized: () => 'The Cadastre API does not know this application secret. Check that the environment and the service are the same deployment.',
+        app_secret_revoked: () => 'This application secret was revoked: use one that is in force.',
         'Not Found': () => 'This service has no such route. If it is one of the step-by-step endpoints, the service you are pointing at does not have them yet.',
     };
 
     /** The sandbox's invented building, as each way in reaches it (infonite.cadastre.sandbox). */
     const SANDBOX = {
         label: 'ADIBIDE KALEA 7, 20001 DONOSTIA/SAN SEBASTIÁN',
+        /** The only region (in Spain, the province) a sandbox application finds anything in. */
+        region: '20',
+        regionName: 'Gipuzkoa',
+        cadastre: 'es-gipuzkoa',
         // in the order a search of the building lists them: dwellings by staircase, floor and door, then the rest
         references: [
             ['0699999901A', 'dwelling', 'stair 1 · 1 A'], ['0699999902B', 'dwelling', 'stair 1 · 1 B'],
@@ -142,90 +164,135 @@
             ['0699999905E', 'commercial', 'ground floor'], ['0699999906F', 'garage', 'basement 1'],
         ],
     };
+    /**
+     * An address as it sits in someone's data, and what the search answers for it. `line` is the
+     * address written in one line, the way a record holds it — the form shows how it splits into
+     * the parts the API takes. `edge` marks the answers a developer wants to meet once (a refusal,
+     * an empty list): they live under «Under the hood», not among the first things to try.
+     */
     const ADDRESS_EXAMPLES = [
-        { title: 'The building', gets: 'building', fields: { by: 'code', municipality_code: '20069', street_name: 'Adibide Kalea', number: '7' } },
-        { title: 'Floor 1, door A', gets: 'unit', fields: { by: 'code', municipality_code: '20069', street_name: 'Adibide Kalea', number: '7', floor: '1', door: 'A' } },
-        { title: 'Staircase 2', hint: 'two flats', gets: 'unit', fields: { by: 'code', municipality_code: '20069', street_name: 'Adibide Kalea', number: '7', staircase: '2' } },
-        { title: '1º izda', hint: 'as typed', gets: 'unit', fields: { by: 'code', municipality_code: '20069', street_name: 'Adibide Kalea', number: '7', floor: '1º', door: 'izda' } },
-        { title: 'Ático', hint: 'as typed', gets: 'unit', fields: { by: 'code', municipality_code: '20069', street_name: 'Adibide Kalea', number: '7', floor: 'ático' } },
-        { title: 'Region + name', gets: 'building', fields: { by: 'name', region_code: '20', municipality_name: 'San Sebastián', street_type: 'Calle', street_name: 'Adibide', number: '7', postal_code: '20001' } },
-        { title: 'A floor it lacks', gets: 'building', fields: { by: 'code', municipality_code: '20069', street_name: 'Adibide Kalea', number: '7', floor: '9' } },
-        { title: 'Somewhere else', gets: 'none', fields: { by: 'code', municipality_code: '20069', street_type: 'Calle', street_name: 'Mayor', number: '1' } },
-        { title: 'No municipality', gets: '422', fields: { by: 'name', street_name: 'Adibide Kalea', number: '7' } },
+        { line: 'Adibide Kalea 7, Donostia', hint: 'a whole building: its eight properties, to choose from', gets: 'building', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7' } },
+        { line: 'Adibide Kalea 7, 1 A, Donostia', hint: 'with its floor and door: one home', gets: 'unit', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', floor: '1', door: 'A' } },
+        { line: 'C/ Adibide 7, 1º izda — 20001', hint: 'as a person writes it, with the postal code alone', gets: 'unit', fields: { postal_code: '20001', street_name: 'C/ Adibide', number: '7', floor: '1º', door: 'izda' } },
+        { line: 'calle adibide 7, ático, San Sebastián', hint: 'the Spanish names, a floor in words', gets: 'unit', fields: { region_code: '20', municipality_name: 'San Sebastián', street_name: 'calle adibide', number: '7', floor: 'ático' } },
+        { line: 'adivide 7, san sebastain', hint: 'two names misspelt: found, and less sure', gets: 'building', fields: { region_code: '20', municipality_name: 'san sebastain', street_name: 'adivide', number: '7' } },
+        { line: 'Adibide Kalea 7, staircase 2', hint: 'a staircase alone leaves two flats', gets: 'unit', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', staircase: '2' } },
+        { edge: true, line: 'Adibide Kalea 7, floor 9', hint: 'a floor the building does not have: the building comes back, to choose from', gets: 'building', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', floor: '9' } },
+        { edge: true, line: 'Calle de la Demostración 1, Donostia', hint: 'an address the sandbox does not have: an empty list, not an error', gets: 'none', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Calle de la Demostración', number: '1' } },
+        { edge: true, line: 'Adibide Kalea 7, Donostia — no province', hint: 'a municipality’s name without its province: refused', gets: '422', fields: { municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7' } },
     ];
     const REFERENCE_EXAMPLES = [
         ...SANDBOX.references.map(([reference, use, unit]) => ({ title: reference, hint: unit, use, gets: 'reference', fields: { cadastral_reference: reference } })),
         { title: '06999 99901-A', hint: 'as typed', gets: 'reference', fields: { cadastral_reference: '06999 99901-A' } },
-        { title: '…01A in es-dgc', hint: 'wrong cadastre', gets: 'none', fields: { cadastral_reference: '0699999901A', cadastre: 'es-dgc' } },
-        { title: '0699999999Z', hint: 'unknown', gets: 'none', fields: { cadastral_reference: '0699999999Z' } },
+        { edge: true, title: '0699999901A in es-dgc', hint: 'the right reference, asked of the wrong cadastre: an empty list', gets: 'none', fields: { cadastral_reference: '0699999901A', cadastre: 'es-dgc' } },
+        { edge: true, title: '0699999999Z', hint: 'a reference nobody has: an empty list', gets: 'none', fields: { cadastral_reference: '0699999999Z' } },
     ];
 
     /**
      * Real addresses, for a PRODUCTION application: answered from the cadastres the coverage lists as
      * live (Álava, Bizkaia and Navarra are loaded on a developer's machine first). PUBLIC buildings
      * only, at the building level — never the floor or door of a home: an example never points at a
-     * real person (AGENTS.md). What they show: a name in the other language, a typo and what it does
-     * to the probability, the postal code alone saying where to look.
+     * real person (AGENTS.md). `what` names the public building, so the reader knows whose address it
+     * is. The sure ones come first; the last one is misspelt twice, and its probability says so.
+     * `cadastre` is the one an example depends on: it is offered only while the coverage on hand
+     * lets it answer what its tag says — live for an ordinary one, still planned for the `503`
+     * (which is why that one is a public building too: the day its cadastre is live it is hidden,
+     * and until the page knows, it must not list homes).
      */
     const REAL_ADDRESS_EXAMPLES = [
-        { title: 'Guggenheim, Bilbao', hint: 'Basque name · postal code alone', gets: 'building', fields: { by: 'postal', postal_code: '48009', street_name: 'Abandoibarra etorbidea', number: '2' } },
-        { title: 'abandoibara, bilbo', hint: 'a typo: watch the probability', gets: 'building', fields: { by: 'name', region_code: '48', municipality_name: 'bilbo', street_name: 'abandoibara', number: '2' } },
-        { title: 'Diputación, Bilbao', hint: 'type as C/', gets: 'building', fields: { by: 'name', region_code: '48', municipality_name: 'Bilbao', street_type: 'C/', street_name: 'gran via', number: '25' } },
-        { title: 'Palacio de Navarra', hint: 'Basque name, Spanish record', gets: 'building', fields: { by: 'postal', postal_code: '31002', street_name: 'Karlos III.a etorbidea', number: '2' } },
-        { title: 'carlos III, pamplona', hint: 'region + name', gets: 'building', fields: { by: 'name', region_code: '31', municipality_name: 'pamplona', street_type: 'avenida', street_name: 'carlos III', number: '2' } },
-        { title: 'Ayuntamiento, Vitoria', hint: 'pl españa', gets: 'building', fields: { by: 'name', region_code: '01', municipality_name: 'vitoria', street_name: 'pl españa', number: '1' } },
-        { title: 'plaza españa, 01001', hint: 'postal code alone', gets: 'building', fields: { by: 'postal', postal_code: '01001', street_name: 'plaza españa', number: '1' } },
-        { title: 'Bilbao, alone', hint: 'a name needs its region', gets: '422', fields: { by: 'name', municipality_name: 'Bilbao', street_name: 'gran via', number: '25' } },
-        { title: 'Donostia', hint: 'Gipuzkoa, not loaded', gets: '503', fields: { by: 'code', municipality_code: '20069', street_name: 'Mayor', number: '1' } },
+        { line: 'C/ gran via 25, Bilbao', what: 'Diputación Foral de Bizkaia', hint: 'the type as “C/”, half the street’s name', gets: 'building', cadastre: 'es-bizkaia', fields: { region_code: '48', municipality_name: 'Bilbao', street_name: 'C/ gran via', number: '25' } },
+        { line: 'Karlos III.a etorbidea 2 — 31002', what: 'Palacio de Navarra', hint: 'the Basque name of a street recorded in Spanish, the postal code alone', gets: 'building', cadastre: 'es-navarra', fields: { postal_code: '31002', street_name: 'Karlos III.a etorbidea', number: '2' } },
+        { line: 'pl españa 1, vitoria', what: 'Vitoria-Gasteiz City Hall', hint: 'an abbreviated type, half the city’s name', gets: 'building', cadastre: 'es-alava', fields: { region_code: '01', municipality_name: 'vitoria', street_name: 'pl españa', number: '1' } },
+        { line: 'Abandoibarra etorbidea 2 — 48009', what: 'Guggenheim Museum Bilbao', hint: 'four properties at one number: equally likely', gets: 'building', cadastre: 'es-bizkaia', fields: { postal_code: '48009', street_name: 'Abandoibarra etorbidea', number: '2' } },
+        { line: 'abandoibara 2, bilbo', what: 'Guggenheim Museum Bilbao', hint: 'two names misspelt: found, and the probability says to ask', gets: 'building', cadastre: 'es-bizkaia', fields: { region_code: '48', municipality_name: 'bilbo', street_name: 'abandoibara', number: '2' } },
+        { edge: true, line: 'Calle de la Demostración 1, Bilbao', hint: 'a street that does not exist: an empty list, not an error', gets: 'none', cadastre: 'es-bizkaia', fields: { region_code: '48', municipality_name: 'Bilbao', street_name: 'Calle de la Demostración', number: '1' } },
+        { edge: true, line: 'gran via 25, Bilbao — no province', hint: 'a municipality’s name without its province: refused', gets: '422', fields: { municipality_name: 'Bilbao', street_name: 'gran via', number: '25' } },
+        { edge: true, line: 'Plaza de Cibeles 1, Madrid', hint: 'Madrid City Hall, where the cadastre is not loaded yet: refused, not empty', gets: '503', cadastre: 'es-dgc', fields: { municipality_code: '28079', street_name: 'Plaza de Cibeles', number: '1' } },
     ];
     /** The same public buildings by reference: each cadastre writes its own format. */
     const REAL_REFERENCE_EXAMPLES = [
-        { title: '310000000001675298YY', hint: 'Palacio de Navarra', gets: 'reference', fields: { cadastral_reference: '310000000001675298YY' } },
-        { title: 'N9564181R', hint: 'Diputación, Bilbao', gets: 'reference', fields: { cadastral_reference: 'N9564181R' } },
-        { title: '596007960A00010001CR', hint: 'Ayuntamiento, Vitoria', gets: 'reference', fields: { cadastral_reference: '596007960A00010001CR' } },
-        { title: 'N-956 4181 R', hint: 'as typed', gets: 'reference', fields: { cadastral_reference: 'N-956 4181 R' } },
-        { title: 'N9564181R in es-navarra', hint: 'wrong cadastre', gets: 'none', fields: { cadastral_reference: 'N9564181R', cadastre: 'es-navarra' } },
+        { title: '310000000001675298YY', hint: 'Palacio de Navarra', gets: 'reference', cadastre: 'es-navarra', fields: { cadastral_reference: '310000000001675298YY' } },
+        { title: 'N9564181R', hint: 'Diputación Foral de Bizkaia', gets: 'reference', cadastre: 'es-bizkaia', fields: { cadastral_reference: 'N9564181R' } },
+        { title: '596007960A00010001CR', hint: 'Vitoria-Gasteiz City Hall', gets: 'reference', cadastre: 'es-alava', fields: { cadastral_reference: '596007960A00010001CR' } },
+        { title: 'N-956 4181 R', hint: 'as typed', gets: 'reference', cadastre: 'es-bizkaia', fields: { cadastral_reference: 'N-956 4181 R' } },
+        { edge: true, title: 'N9564181R in es-navarra', hint: 'the right reference, asked of the wrong cadastre: an empty list', gets: 'none', cadastre: 'es-navarra', fields: { cadastral_reference: 'N9564181R', cadastre: 'es-navarra' } },
     ];
     /**
      * Which examples the page offers: the invented building (sandbox) or real public buildings
      * (production). The Cadastre API never says an application's environment, and the page asks no
-     * other service for it: the person picks it on the page (`Examples`, kept for the tab); until
-     * they do, it follows the environment the showcase already knows, if any — sandbox otherwise.
+     * other service for it: it follows the environment the showcase already knows. Only while the
+     * showcase knows none does the person say which theirs is — sandbox until they do — and that
+     * answer is kept for the tab, for that environment alone: the application decides where its
+     * answers come from, so the other set of examples would only be refused or come back empty.
      */
     const EXAMPLES_KEY = 'infonite-cadastre-examples';
-    const isProduction = () => (state.examplesSet ? state.examplesSet === 'production' : appEnvironment() === 'production');
+    const DETAILS_KEY = 'infonite-cadastre-details';
+    const knownEnvironment = () => { const env = appEnvironment(); return env === 'sandbox' || env === 'production' ? env : null; };
+    const isProduction = () => (knownEnvironment() || state.examplesSet) === 'production';
+    /** The examples the person picked for THIS environment in this tab; a choice made for another one is not this one's. */
+    function keptExamples() {
+        const [id, set] = String(sessionStorage.getItem(EXAMPLES_KEY) || '').split('|');
+        return id && id === String(config()?.id || '') && ['sandbox', 'production'].includes(set) ? set : null;
+    }
+    /**
+     * Whether the coverage on hand lets a real example answer what its tag says: an ordinary one
+     * needs its cadastre live, the `503` one needs it still planned. Until the coverage has
+     * answered, everything shows.
+     */
+    function exampleFits(example) {
+        if (!isProduction() || !example.cadastre || !state.coverage?.ok) return true;
+        const live = listOf(state.coverage.data?.cadastres).some(row => row.cadastre === example.cadastre && row.status === 'live');
+        return example.gets === '503' ? !live : live;
+    }
     const addressExamples = () => (isProduction() ? REAL_ADDRESS_EXAMPLES : ADDRESS_EXAMPLES);
     const referenceExamples = () => (isProduction() ? REAL_REFERENCE_EXAMPLES : REFERENCE_EXAMPLES);
     /**
-     * What each step's hint types: [shown, typed]. With `q`, the street's hint is written the other
-     * way on purpose (a typo, the Basque name). In production the postal path starts from Pamplona:
-     * Bizkaia records no postal code for some streets (Abandoibarra's), and a street without one is
-     * not in its postal code's list — the search still finds it.
+     * What each step's hint types, and why it is worth typing: [typed, what it shows]. The
+     * municipality and the street have one per way of matching — with `q` they are written wrong
+     * on purpose (a letter missing, the other language's name). In production the postal path
+     * starts from Pamplona: Bizkaia records no postal code for some streets (Abandoibarra's), and a
+     * street without one is not in its postal code's list — the search still finds it.
      */
     const STEP_HINTS = {
-        sandbox: { region: ['Gipuzkoa', 'gipuz'], postal: ['20001', '20001'], municipality: ['donos', 'donos'], street: ['adibide', 'adibide'], streetQ: ['adivide', 'adivide'], number: ['7', '7'] },
-        production: { region: ['Bizkaia', 'bizk'], postal: ['31002', '31002'], municipality: ['bilb', 'bilb'], street: ['abandoi', 'abandoi'], streetQ: ['abandoibara', 'abandoibara'], number: ['2', '2'],
-            postalStreet: ['carlos', 'carlos'], postalStreetQ: ['karlos III', 'karlos III'] },
+        sandbox: {
+            region: ['gipuz', 'the sandbox building is in Gipuzkoa'], postal: ['20001', 'the sandbox building’s'], number: ['7', ''],
+            municipality: { q: ['san sebastain', 'two letters swapped'], starts_with: ['donos', ''] },
+            street: { q: ['adivide', 'a letter wrong'], starts_with: ['adibide', ''] },
+        },
+        production: {
+            region: ['bizk', ''], postal: ['31002', 'Pamplona'], number: ['2', ''],
+            municipality: { q: ['bilbo', 'written another way'], starts_with: ['bilb', ''] },
+            street: { q: ['abandoibara', 'a letter missing'], starts_with: ['abandoi', ''] },
+            postalStreet: { q: ['karlos III', 'its Basque spelling'], starts_with: ['carlos', ''] },
+        },
     };
     function stepHint(key) {
         const hints = STEP_HINTS[isProduction() ? 'production' : 'sandbox'];
-        const fromPostal = state.steps?.start === 'postal' && hints.postalStreet;
-        const q = state.stepsMatch === 'q';
-        const street = fromPostal ? (q ? hints.postalStreetQ : hints.postalStreet) : (q ? hints.streetQ : hints.street);
-        const [shown, value] = (key === 'street' ? street : hints[key]) || ['', ''];
-        return { shown: `${isProduction() ? 'Try' : 'Sandbox'}: ${shown}`, value };
+        const way = state.stepsMatch === 'starts_with' ? 'starts_with' : 'q';
+        const street = state.steps?.start === 'postal' && hints.postalStreet ? hints.postalStreet : hints.street;
+        const [value, why] = (key === 'street' ? street[way] : key === 'municipality' ? hints.municipality[way] : hints[key]) || ['', ''];
+        return { shown: `Try “${value}”${why ? ` — ${why}` : ''}`, value };
     }
+    /**
+     * One address walked from the province to its number, for whoever wants to see the path before
+     * typing anything: a public building for a production application, the invented one for a
+     * sandbox. Each value is found in the list its step answers, like a person picking it.
+     */
+    const WALKS = {
+        sandbox: { label: 'the sandbox building', region: '20', municipality: 'donostia', street: 'adibide', number: '7' },
+        production: { label: 'the Guggenheim Museum Bilbao', region: '48', municipality: 'bilbao', street: 'abandoibarra', number: '2' },
+    };
 
     // ---------------------------------------------------------------- state
 
     const state = {
-        mode: 'address',
+        /** The way in on screen: the guided one first — the one a person understands without reading. */
+        mode: 'steps',
         base: { url: '', source: 'none' },
         /** Whether the service lets a browser read `x-request-id`: learnt from the first answer. */
         exposesRequestId: null,
         reach: { status: 'idle', entry: null },
         coverage: null,
-        coverageOpen: false,
         log: [],
         /** What each way in has found, kept apart so switching tabs keeps each journey. */
         answers: { address: { list: null, property: null }, reference: { list: null, property: null }, steps: { list: null, property: null } },
@@ -233,14 +300,20 @@
         reports: [],
         feedback: null,
         regions: null,
+        /** The answer that listed the provinces: one call, shared by the first step and the address form's list. */
+        regionsEntry: null,
         /** The language unit labels are asked in (`Accept-Language`), sent explicitly so the browser's own does not decide. */
         language: 'en',
-        /** How what is typed in a step narrows its list: `starts_with` (the typeahead) or `q` (however written). */
-        stepsMatch: 'starts_with',
+        /** How what is typed in a step narrows its list: `q` (however written — the page's default) or `starts_with`. */
+        stepsMatch: 'q',
+        /** Whether each answer shows its API details beside it (ids, JSON, cURL, parameter names): off until asked for, kept for the tab. */
+        details: sessionStorage.getItem(DETAILS_KEY) === 'on',
         /** The examples picked on the page — `sandbox` or `production` — or null to follow the environment. */
         examplesSet: ['sandbox', 'production'].includes(sessionStorage.getItem(EXAMPLES_KEY)) ? sessionStorage.getItem(EXAMPLES_KEY) : null,
     };
     let sequence = 0;
+    /** The calls made before the log was last cleared: the count beside the form starts again from there. */
+    let cleared = 0;
     const LOG_LIMIT = 80;
 
     const $ = (selector, root = document) => root.querySelector(selector);
@@ -311,6 +384,7 @@
         state.log.unshift(entry);
         state.log.length = Math.min(state.log.length, LOG_LIMIT);
         if (!url || !hasApplication()) {
+            cleared += 1; // nothing was sent: not a call to the API
             entry.pending = false;
             entry.network = !hasApplication() ? 'No application chosen' : 'No Cadastre API URL for this environment';
             renderLog();
@@ -368,7 +442,7 @@
     function unitFields(address) {
         const parts = listOf(address.unit);
         if (!parts.length) return R.field('Unit', '<span class="cad-muted" title="The answer carries no unit: the cadastre records no part — a house, a whole building">not recorded</span>');
-        return parts.map(part => R.field(esc(UNIT_PARTS[part.part] || part.part), `${esc(part.label)} <code class="cad-code" title="value — what to send back to narrow a list">${esc(part.value)}</code>`)).join('');
+        return parts.map(part => R.field(esc(UNIT_PARTS[part.part] || part.part), `${esc(part.label)} <code class="cad-code cad-tech" title="value — what to send back to narrow a list">${esc(part.value)}</code>`)).join('');
     }
 
     /** The unit parts a list was narrowed by: an address search's, or the unit step's filters. */
@@ -382,22 +456,27 @@
      * tells the units apart — and what the list was narrowed by, each removable. Picking asks again
      * with that part: the search with it in the address, the unit step with it as a filter.
      */
+    /** The label the API gave each value of a choice, remembered so an answered one keeps its name. */
+    const choiceLabels = {};
+    const choiceLabel = (part, value) => choiceLabels[`${part}:${value}`] || null;
+
     function choicesBlock(list, data) {
         const offered = listOf(data.choices);
         const narrowed = narrowedBy(list);
+        offered.forEach(choice => listOf(choice.values).forEach(value => { choiceLabels[`${choice.part}:${value.value}`] = value.label; }));
         if (!offered.length && !narrowed.length) return '';
         const questions = offered.map(choice => `<label class="cad-choice"><span>${esc(choice.label)}</span>
                 <select data-choice="${esc(choice.part)}" aria-label="${esc(choice.label)}">
                     <option value="">Any · ${esc(data.total ?? '')}</option>
                     ${listOf(choice.values).map(value => `<option value="${esc(value.value)}">${esc(value.label)} · ${esc(value.units)}</option>`).join('')}
                 </select></label>`).join('');
-        const chips = narrowed.map(([part, value]) => `<button type="button" class="cad-narrowed" data-unnarrow="${esc(part)}" title="Ask again without it">${esc(part)}=<b>${esc(value)}</b>${icon('fa-solid fa-xmark')}</button>`).join('');
+        const chips = narrowed.map(([part, value]) => `<button type="button" class="cad-narrowed" data-unnarrow="${esc(part)}" title="Ask again without it">${choiceLabel(part, value) ? `<b>${esc(choiceLabel(part, value))}</b>` : `${esc(UNIT_PARTS[part] || part)} <b>${esc(value)}</b>`}${icon('fa-solid fa-xmark')}</button>`).join('');
         return `<div class="cad-choices">
-            <div class="cad-choices-head"><b>${offered.length ? 'Still to choose' : 'Nothing left to choose'}</b><small>${offered.length
-                ? `<code>choices</code>: the parts that still tell these ${esc(data.total ?? '')} apart, each value with how many have it. Ask them as questions.`
-                : data.total === 1 ? 'One property left.' : 'No part tells these apart any more.'}</small></div>
+            <div class="cad-choices-head"><b>${offered.length ? 'Ask your user' : 'Nothing left to ask'}</b><small>${offered.length
+                ? `What still tells these ${esc(data.total ?? '')} apart, each answer with how many properties have it.<span class="cad-tech"> In the answer: <code>choices</code>.</span>`
+                : data.total === 1 ? 'One property left.' : 'Nothing tells these apart any more.'}</small></div>
             ${questions ? `<div class="cad-choice-row">${questions}</div>` : ''}
-            ${chips ? `<div class="cad-narrowed-row"><span>${list.source === 'units' ? 'Filters' : 'Sent'}</span>${chips}</div>` : ''}
+            ${chips ? `<div class="cad-narrowed-row"><span>Answered</span>${chips}</div>` : ''}
         </div>`;
     }
 
@@ -426,6 +505,7 @@
         if (value) body.address[part] = value; else delete body.address[part];
         const field = $('#cad-panel-address').elements[part];
         if (field) field.value = value;
+        if (value && MORE_FIELDS.includes(part)) $('#cad-address-more').open = true;
         search(state.mode, body);
     }
 
@@ -462,12 +542,12 @@
         if (Array.isArray(detail)) {
             const rows = detail.map(item => {
                 const where = Array.isArray(item.loc) ? item.loc.filter(part => part !== 'body' && part !== 'query').join('.') : '';
-                return `<li><code>${esc(where || 'request')}</code><span>${esc(String(item.msg || item.type || '').replace(/^Value error, /, ''))}</span></li>`;
+                return `<li><code class="cad-tech">${esc(where || 'request')}</code><span>${esc(String(item.msg || item.type || '').replace(/^Value error, /, ''))}</span></li>`;
             }).join('');
             return `<div class="cad-problem is-warn">
-                <div class="cad-problem-head">${icon('fa-solid fa-triangle-exclamation')}<b>${title || 'The request was not valid'}</b><span class="cad-problem-code">${entry.status}</span></div>
+                <div class="cad-problem-head">${icon('fa-solid fa-triangle-exclamation')}<b>${title || 'The request was not valid'}</b><span class="cad-problem-code cad-tech">${entry.status}</span></div>
                 <ul class="cad-problem-list">${rows}</ul>
-                <div class="cad-problem-foot">${requestIdChip(entry, { quiet: true })}</div>
+                <div class="cad-problem-foot cad-tech">${requestIdChip(entry, { quiet: true })}</div>
             </div>`;
         }
         const code = typeof detail === 'string' ? detail : JSON.stringify(detail ?? null);
@@ -475,12 +555,12 @@
         const explain = REFUSALS[head] ? REFUSALS[head](subject) : 'The service refused the request.';
         const tone = entry.status >= 500 && entry.status !== 503 ? 'is-bad' : 'is-warn';
         const capability = head === 'insufficient_capabilities'
-            ? `<a class="cad-cap-action" href="${CAPABILITIES_DOCS}" target="_blank" rel="noopener"><span>Request Cadastre</span><code>${esc(subject || 'product:cadastre')}</code>${ext}</a>` : '';
+            ? `<a class="cad-cap-action" href="${CAPABILITIES_DOCS}" target="_blank" rel="noopener"><span>Request Cadastre</span><code class="cad-tech">${esc(subject || 'product:cadastre')}</code>${ext}</a>` : '';
         return `<div class="cad-problem ${tone}">
-            <div class="cad-problem-head">${icon(entry.status === 503 ? 'fa-solid fa-hourglass-half' : 'fa-solid fa-circle-exclamation')}<b>${title || 'Refused'}</b><span class="cad-problem-code">${entry.status}</span></div>
+            <div class="cad-problem-head">${icon(entry.status === 503 ? 'fa-solid fa-hourglass-half' : 'fa-solid fa-circle-exclamation')}<b>${title || 'Refused'}</b><span class="cad-problem-code cad-tech">${entry.status}</span></div>
             <p>${esc(explain)}</p>
             ${capability}
-            <div class="cad-problem-foot"><code class="cad-detail">${esc(code)}</code>${requestIdChip(entry, { quiet: true })}</div>
+            <div class="cad-problem-foot cad-tech"><code class="cad-detail">${esc(code)}</code>${requestIdChip(entry, { quiet: true })}</div>
         </div>`;
     }
 
@@ -496,30 +576,99 @@
 
     // ---------------------------------------------------------------- the environment
 
-    function renderConnection() {
-        const box = $('#cad-connection');
-        const cfg = config();
+    const appName = (cfg) => String(cfg?.name || cfg?.appName || 'Application').replace(/^\[(PRO|DEV|CSM)\]\s*/i, '');
+
+    function environmentTag() {
+        const env = appEnvironment();
+        return env === 'sandbox' ? '<span class="rk-tag is-ok">Sandbox application</span>'
+            : env === 'production' ? '<span class="rk-tag is-warn">Production application</span>'
+            : '<span class="rk-tag is-quiet" title="The showcase does not know which: the Cadastre API answers an application as it is, and never says">Sandbox or production: not known here</span>';
+    }
+
+    function reachTag() {
+        const reach = state.reach;
+        if (reach.status === 'checking') return `<span class="cad-reach is-idle">${icon('fa-solid fa-circle-notch fa-spin')} Asking…</span>`;
+        if (reach.status === 'ok') return '<span class="cad-reach is-ok"><i></i>Answering</span>';
+        if (reach.status === 'refused') return `<span class="cad-reach is-warn"><i></i>Refused the secret (${esc(reach.entry?.data?.detail || reach.entry?.status)})</span>`;
+        if (reach.status === 'down') return '<span class="cad-reach is-bad"><i></i>Unreachable</span>';
+        return '<span class="cad-reach is-idle"><i></i>Not asked yet</span>';
+    }
+
+    /** A cadastre's territory in a word or two: the province it keeps, or the rest of the market for the one that keeps every other. */
+    const territoryOf = (row) => (listOf(row.region_codes).length ? row.territory : `Rest of ${String(row.territory || '').split(/,| except/)[0].trim() || 'the market'}`);
+
+    /** Who asks and whether the service answers, as a chip in the title bar: a click away from the connection. */
+    function renderStatusChip() {
+        const chip = $('#cad-status-chip');
+        if (!chip) return;
+        if (!hasApplication()) { chip.hidden = true; chip.innerHTML = ''; return; }
+        const env = appEnvironment();
+        const kind = env === 'sandbox' ? 'Sandbox application' : env === 'production' ? 'Production application' : 'Application';
+        const [tone, word] = !state.base.url ? ['is-bad', 'No service URL']
+            : state.reach.status === 'ok' ? ['is-ok', 'Answering']
+            : state.reach.status === 'refused' ? ['is-warn', 'Secret refused']
+            : state.reach.status === 'down' ? ['is-bad', 'Not answering']
+            : ['is-idle', 'Asking…'];
+        chip.hidden = false;
+        chip.className = `cad-status-chip ${tone}`;
+        chip.title = `${appName(config())} — see the connection`;
+        chip.innerHTML = `<i></i><span>${kind}</span><b>${word}</b>`;
+    }
+
+    /**
+     * The first thing after the pitch, in plain words: what answers this page — the sandbox's
+     * invented building, or the real cadastres live today, by their territory. Without an
+     * application it is the one thing to do first; when the service does not answer it says so and
+     * points at the connection. When the showcase cannot tell which the application is, it asks —
+     * only the person knows. The sources and the licences are further down, a link away.
+     */
+    function renderLead() {
+        renderStatusChip();
+        const box = $('#cad-lead');
         if (!hasApplication()) {
-            box.innerHTML = `<div class="cad-empty-env">
+            box.innerHTML = `<div class="cad-card cad-empty-env">
                 <div class="cad-empty-env-icon">${icon('fa-solid fa-key')}</div>
-                <div><b>Choose an application first</b><p>The Cadastre API answers with an application's secret. Add an environment on the home page (the cog in the bar) — a sandbox application is answered from an invented building, so it is the one to try with.</p></div>
+                <div><b>Choose an application first</b><p>This page calls the Cadastre API with an application's secret. Add an environment on the home page (the cog in the bar): a sandbox application is the one to try with — it is answered from an invented building.</p></div>
                 <a class="cad-btn is-primary" href="../index.html">${icon('fa-solid fa-gear')} Environments</a>
             </div>`;
             return;
         }
+        renderExamples();
+        if (!state.base.url || state.reach.status === 'down' || state.reach.status === 'refused') {
+            box.innerHTML = `<div class="cad-lead-line is-alert">${icon('fa-solid fa-plug-circle-xmark')}<div>
+                <p><b>The Cadastre API is not answering.</b> Nothing below can be tried until it does.</p>
+                <div class="cad-lead-links"><a class="cad-link-btn is-alert" href="#cad-connection">Check the connection ${icon('fa-solid fa-arrow-down')}</a></div>
+            </div></div>`;
+            return;
+        }
         const env = appEnvironment();
-        const envTag = env === 'sandbox' ? '<span class="rk-tag is-ok">Sandbox application</span>'
-            : env === 'production' ? '<span class="rk-tag is-warn">Production application</span>'
-            : '<span class="rk-tag is-quiet" title="The widgets service has not said which: it never answered in this browser">Application environment unknown</span>';
-        const name = String(cfg.name || cfg.appName || 'Application').replace(/^\[(PRO|DEV|CSM)\]\s*/i, '');
-        const host = state.base;
-        const reach = state.reach;
-        let reachHtml = '<span class="cad-reach is-idle"><i></i>Not asked yet</span>';
-        if (reach.status === 'checking') reachHtml = `<span class="cad-reach is-idle">${icon('fa-solid fa-circle-notch fa-spin')} Asking…</span>`;
-        if (reach.status === 'ok') reachHtml = '<span class="cad-reach is-ok"><i></i>Answering</span>';
-        if (reach.status === 'refused') reachHtml = `<span class="cad-reach is-warn"><i></i>Refused the secret (${esc(reach.entry?.data?.detail || reach.entry?.status)})</span>`;
-        if (reach.status === 'down') reachHtml = '<span class="cad-reach is-bad"><i></i>Unreachable</span>';
+        const real = isProduction();
+        const rows = state.coverage?.ok ? listOf(state.coverage.data?.cadastres) : null;
+        const live = rows ? rows.filter(row => row.status === 'live') : [];
+        const pills = rows ? [...live, ...rows.filter(row => row.status !== 'live')].map(row => `<span class="cad-cov-pill is-plain ${row.status === 'live' ? 'is-live' : ''}" title="${esc(row.authority)}${row.data_as_of ? ` — data as of ${esc(row.data_as_of)}` : ''}"><i></i>${esc(territoryOf(row))}<em>${row.status === 'live' ? 'live' : 'planned'}</em></span>`).join('') : '';
+        const other = (to, label) => `<button type="button" class="cad-inline-link" data-examples-set="${to}">${label}</button>`;
+        const asked = knownEnvironment() ? '' : '<b>Is your application sandbox or production?</b> The API answers each as it is, and never says which. ';
+        const text = !real
+            ? `${asked}<b>Sandbox data.</b> A sandbox application is answered from one invented building — <b>${esc(SANDBOX.label)}</b>, with eight properties: six homes on two staircases, a shop and a garage. Nobody lives there: <em>adibide</em> is Basque for “example”. A production application gets the same answers from the real cadastres.`
+            : rows && !live.length
+                ? `${asked}<b>No cadastre is live here yet.</b> A production application is told so on every search, and your form lets the person type the data. To see every answer today, use a sandbox application.`
+                : `${asked}<b>Real data.</b> A production application is answered from the official cadastres that are live today. The examples on this page are public buildings — never a home.`;
+        const swap = knownEnvironment() ? ''
+            : real ? other('sandbox', 'Mine is a sandbox application') : other('production', 'Mine is a production application');
+        box.innerHTML = `<div class="cad-lead-line">${icon(real ? 'fa-solid fa-landmark' : 'fa-solid fa-flask')}<div>
+                <p>${text} ${swap}</p>
+                ${pills ? `<div class="cad-cov-pills"><span class="cad-lead-label">${real ? 'Today' : 'The real cadastres today'}</span>${pills}</div>` : ''}
+                <div class="cad-lead-links"><a class="cad-link-btn" href="#cad-coverage">Sources and licences ${icon('fa-solid fa-arrow-down')}</a>${docLink('authentication#sandbox-and-production', 'Sandbox and production')}</div>
+            </div></div>`;
+    }
 
+    /** Under the hood: the application, the service's URL — changeable off production — and whether it answers. */
+    function renderConnection() {
+        const box = $('#cad-connection');
+        renderLead();
+        if (!hasApplication()) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        const host = state.base;
         const fixed = host.source === 'fixed';
         const hostNote = fixed ? 'Fixed for production, like the widgets service.'
             : host.source === 'kept' ? 'Typed here and kept for this environment in this browser.'
@@ -531,11 +680,16 @@
             <p><b>This service does not let a browser read <code>x-request-id</code></b> — it sends it, and does not list it in <code>Access-Control-Expose-Headers</code>. So reads go without <code>from_search</code>; the id is still in the browser's DevTools (Network → the answer → response headers). A backend reads it as any other header.</p>
         </div>` : '';
         box.innerHTML = `
+            <div class="cad-card-head">
+                <div><span class="cad-eyebrow">${icon('fa-solid fa-plug')} Connection</span><h2>Who asks, and which service answers</h2>
+                <p class="cad-card-sub">One header authenticates every call: <code>X-APP-SECRET</code>, the application's secret. It stays in this browser and is never shown — a request on screen carries <code>${esc(SECRET)}</code>.</p></div>
+                <div class="cad-card-head-actions">${docLink('authentication', 'Authentication')}</div>
+            </div>
             <div class="cad-connection-row">
                 <div class="cad-connection-app">
                     <span class="cad-eyebrow">${icon('fa-solid fa-key')} Application</span>
-                    <b>${esc(name)}</b>
-                    <div class="cad-tags">${envTag}</div>
+                    <b>${esc(appName(config()))}</b>
+                    <div class="cad-tags">${environmentTag()}</div>
                 </div>
                 <div class="cad-connection-host">
                     <span class="cad-eyebrow">${icon('fa-solid fa-server')} Cadastre API</span>
@@ -548,7 +702,7 @@
                 </div>
                 <div class="cad-connection-reach">
                     <span class="cad-eyebrow">${icon('fa-solid fa-signal')} Status</span>
-                    ${reachHtml}
+                    ${reachTag()}
                     <button type="button" class="cad-link-btn" data-recheck>${icon('fa-solid fa-rotate-right')} Check again</button>
                 </div>
             </div>
@@ -557,7 +711,9 @@
 
     // ---------------------------------------------------------------- the coverage
 
+    let coverageAsked = 0;
     async function loadCoverage() {
+        const ticket = ++coverageAsked;
         if (!hasApplication() || !state.base.url) {
             state.reach = { status: 'idle', entry: null };
             renderConnection();
@@ -567,15 +723,18 @@
         state.reach = { status: 'checking', entry: null };
         renderConnection();
         const entry = await call('GET', '/coverage', { kind: 'coverage', label: 'Read the coverage' });
+        if (ticket !== coverageAsked) return; // a later check — another host, another application — won
         state.coverage = entry;
         state.reach = {
             status: entry.ok ? 'ok' : entry.network ? 'down' : entry.status === 401 || entry.status === 403 ? 'refused' : 'ok',
             entry,
         };
-        if (entry.ok) fillCadastreSelect(listOf(entry.data?.cadastres).map(item => item.cadastre));
+        if (entry.ok) fillCadastreSelect(listOf(entry.data?.cadastres));
         renderConnection();
         renderCoverage();
-        renderSandboxNote();
+        // the provinces that answer today are read off the coverage: the first step and the address form's list
+        if (!state.regionsEntry) fillRegionList(quickRegions(), { partial: true });
+        if (state.steps && !state.steps.region && state.steps.start === 'region') renderStepOptions('region');
     }
 
     const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -586,72 +745,37 @@
         if (!hasApplication() || !state.base.url) { box.innerHTML = ''; box.classList.add('hidden'); return; }
         box.classList.remove('hidden');
         const head = (extra = '') => `<div class="cad-card-head">
-            <div><span class="cad-eyebrow">${icon('fa-solid fa-map')} Coverage</span><h2>Which cadastres answer today</h2></div>
+            <div><span class="cad-eyebrow">${icon('fa-solid fa-map')} Coverage</span><h2>Where it answers, and from which official source</h2></div>
             <div class="cad-card-head-actions">${extra}${docLink('coverage', 'Coverage &amp; sources')}<button type="button" class="cad-btn is-small is-quiet" data-coverage-refresh>${icon('fa-solid fa-rotate-right')} Refresh</button></div>
         </div>`;
         if (!entry || entry.pending) { box.innerHTML = `${head()}<p class="cad-muted">${icon('fa-solid fa-circle-notch fa-spin')} Asking the service…</p>`; return; }
         if (!entry.ok) { box.innerHTML = `${head()}${problem(entry, { title: 'The coverage could not be read' })}`; return; }
         const rows = listOf(entry.data?.cadastres);
         const live = rows.filter(row => row.status === 'live').length;
-        const pills = rows.map(row => `<span class="cad-cov-pill ${row.status === 'live' ? 'is-live' : ''}" title="${esc(row.authority)} — ${esc(row.territory)}"><i></i>${esc(row.cadastre)}<em>${esc(row.status)}</em></span>`).join('');
         const table = rows.map(row => `<tr>
-            <td>${flag(row.market)}<code>${esc(row.cadastre)}</code></td>
-            <td><b>${esc(row.authority)}</b><small>${esc(row.territory)}</small></td>
-            <td>${row.region_codes && row.region_codes.length ? row.region_codes.map(code => `<span class="cad-code">${esc(code)}</span>`).join(' ') : '<span class="cad-muted">every other</span>'}</td>
+            <td>${flag(row.market)} <b>${esc(territoryOf(row))}</b><small>${esc(row.authority)}</small></td>
+            <td class="cad-tech"><code>${esc(row.cadastre)}</code></td>
+            <td class="cad-tech">${row.region_codes && row.region_codes.length ? row.region_codes.map(code => `<span class="cad-code">${esc(code)}</span>`).join(' ') : '<span class="cad-muted">every other</span>'}</td>
             <td><span class="rk-tag ${row.status === 'live' ? 'is-ok' : 'is-quiet'}">${esc(row.status)}</span></td>
             <td>${row.data_as_of ? R.day(row.data_as_of) : '<span class="cad-muted">—</span>'}</td>
             <td><b class="cad-licence">${esc(row.licence)}</b><small>${esc(row.attribution)}</small></td>
         </tr>`).join('');
-        box.innerHTML = `${head(requestIdChip(entry, { quiet: true }))}
+        box.innerHTML = `${head(`<span class="cad-tech">${requestIdChip(entry, { quiet: true })}</span>`)}
             <div class="cad-cov-summary">
-                <p><b>${live} of ${rows.length}</b> cadastres live. A production application is answered only where its cadastre is live — elsewhere <code>503 cadastre_unavailable</code>. A sandbox application is answered from the sandbox building, whatever this says.</p>
-                <div class="cad-cov-pills">${pills}</div>
-                <button type="button" class="cad-link-btn" data-coverage-toggle aria-expanded="${state.coverageOpen}">${icon(`fa-solid fa-chevron-${state.coverageOpen ? 'up' : 'down'}`)} ${state.coverageOpen ? 'Hide' : 'Show'} every cadastre</button>
+                <p><b>${live} of ${rows.length}</b> cadastres live. A production application is answered only where its cadastre is live — elsewhere it is told the cadastre is not loaded yet<span class="cad-tech"> (<code>503 cadastre_unavailable</code>)</span>, and your form lets the person type the data. A sandbox application is answered from the sandbox building, whatever this says.</p>
             </div>
-            <div class="cad-table-wrap${state.coverageOpen ? '' : ' hidden'}">
-                <table class="cad-table"><thead><tr><th>Cadastre</th><th>Authority · territory</th><th>Regions</th><th>Status</th><th>Data as of</th><th>Licence · attribution</th></tr></thead><tbody>${table}</tbody></table>
+            <div class="cad-table-wrap">
+                <table class="cad-table"><thead><tr><th>Territory · authority</th><th class="cad-tech">Cadastre</th><th class="cad-tech">Regions</th><th>Status</th><th>Data as of</th><th>Licence · attribution</th></tr></thead><tbody>${table}</tbody></table>
             </div>`;
     }
 
-    function fillCadastreSelect(codes) {
+    /** The cadastres a reference may be asked of: by their territory once the coverage has named them, by their id until then. */
+    function fillCadastreSelect(rows) {
         const select = $('#cad-reference-cadastre');
         const chosen = select.value;
-        const list = codes && codes.length ? codes : CADASTRES;
-        select.innerHTML = `<option value="">Every cadastre of the market</option>${list.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('')}`;
-        select.value = list.includes(chosen) ? chosen : '';
-    }
-
-    // ---------------------------------------------------------------- the sandbox, said once
-
-    function renderSandboxNote() {
-        const box = $('#cad-sandbox-note');
-        const env = appEnvironment();
-        if (!hasApplication()) { box.innerHTML = ''; return; }
-        const building = `<b>${esc(SANDBOX.label)}</b> (INE municipality <code>20069</code>, region — the province — <code>20</code>), eight properties <code>0699999901A</code>…<code>0699999908H</code> on two staircases, a shop and a garage. Nobody lives there: <em>adibide</em> is Basque for “example”.`;
-        renderExamples();
-        // the coverage says which cadastres answer a production application: real data
-        const live = state.coverage?.ok ? listOf(state.coverage.data?.cadastres).filter(row => row.status === 'live').map(row => row.cadastre) : null;
-        const answered = live === null ? 'the cadastres the coverage lists as live'
-            : live.length ? `the cadastres the coverage lists as live — today ${live.map(code => `<code>${esc(code)}</code>`).join(', ')}; any other answers <code>503 cadastre_unavailable</code>`
-                : 'the cadastres the coverage lists as live — none here, so every property question answers <code>503 cadastre_unavailable</code>';
-        const capability = `It needs <b>Cadastre</b> granted for production (<code>403 insufficient_capabilities@product:cadastre</code> otherwise).`;
-        const request = `<a class="cad-cap-action" href="${CAPABILITIES_DOCS}" target="_blank" rel="noopener"><span>Request Cadastre</span><code>product:cadastre</code>${ext}</a>`;
-        if (env === 'production') {
-            box.innerHTML = `<div class="cad-note is-warn">${icon('fa-solid fa-industry')}<div>
-                <p><b>A production application</b> is answered from real data: ${answered}. ${capability} The real examples are public buildings, at the building level — never a home. To try every kind of answer on invented data, use a sandbox application: it is answered from ${building}</p>
-                ${request}
-            </div></div>`;
-            return;
-        }
-        if (env === 'sandbox') {
-            box.innerHTML = `<div class="cad-note">${icon('fa-solid fa-flask')}<div><p><b>A sandbox application</b> is answered from one invented building: ${building} The sandbox examples reach each answer; real addresses find nothing here.</p>${docLink('authentication#sandbox-and-production', 'Sandbox and production')}</div></div>`;
-            return;
-        }
-        // the environment is not known here: the API answers each application as it is, the person picks the examples
-        box.innerHTML = `<div class="cad-note">${icon('fa-solid fa-code-branch')}<div>
-            <p><b>Sandbox or production?</b> The Cadastre API answers each application as it is: a <b>sandbox</b> one from one invented building, ${building} A <b>production</b> one from real data: ${answered}. ${capability} Pick the examples that match your application above — <b>Sandbox</b>, or <b>Real</b>: public buildings at the building level, never a home.</p>
-            ${docLink('authentication#sandbox-and-production', 'Sandbox and production')}
-        </div></div>`;
+        const list = rows && rows.length ? rows.map(row => [row.cadastre, `${territoryOf(row)} — ${row.cadastre}`]) : CADASTRES.map(code => [code, code]);
+        select.innerHTML = `<option value="">Every cadastre of the market</option>${list.map(([code, name]) => `<option value="${esc(code)}">${esc(name)}</option>`).join('')}`;
+        select.value = list.some(([code]) => code === chosen) ? chosen : '';
     }
 
     // ---------------------------------------------------------------- the ways in
@@ -664,22 +788,29 @@
         renderAnswer();
     }
 
-    // 1 — the address, already split
+    /** The workbench, back in view: for an example started from further down the page. */
+    function revealWorkbench() {
+        const head = $('#cad-ask-title');
+        if (head && head.getBoundingClientRect().top < 0) $('.cad-workbench').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
+    // 3 — the address as written
+
+    /** The fields of the address form that sit under «More fields»: the other ways the API takes a part. */
+    const MORE_FIELDS = ['municipality_code', 'street_type', 'street_id', 'block', 'entrance', 'staircase', 'limit'];
+
+    /**
+     * The form as the request's `address`: every part that is filled, as a record holds them — the
+     * API takes the postal code, the town and the province together, and says so when they
+     * contradict each other. Only the street is one or the other: our `street_id` exactly when it
+     * is given, otherwise its name however written (its type inside the name, in its own field, or
+     * nowhere).
+     */
     function addressBody(form) {
         const value = (name) => (form.elements[name] ? form.elements[name].value.trim() : '');
-        const by = form.elements.municipality_by.value;
+        const street = value('street_id') ? ['street_id'] : ['street_type', 'street_name'];
         const address = {};
-        // where to look: the INE code, the region with the name, or the postal code alone (sent below either way)
-        if (by === 'code') {
-            if (value('municipality_code')) address.municipality_code = value('municipality_code');
-        } else if (by === 'name') {
-            if (value('region_code')) address.region_code = value('region_code');
-            if (value('municipality_name')) address.municipality_name = value('municipality_name');
-        }
-        // the street: its name however written, or our street_id exactly — never both
-        const street = form.elements.street_by.value === 'id' ? ['street_id'] : ['street_type', 'street_name'];
-        ['postal_code', ...street, 'number', ...Object.keys(UNIT_PARTS)].forEach(name => {
+        ['municipality_code', 'region_code', 'municipality_name', 'postal_code', ...street, 'number', ...Object.keys(UNIT_PARTS)].forEach(name => {
             if (value(name)) address[name] = value(name);
         });
         const body = { market: MARKET, address };
@@ -687,25 +818,40 @@
         return body;
     }
 
+    /** A province in the form's list — added on its own when the list has not arrived yet. */
+    function setRegion(select, code) {
+        if (code && ![...select.options].some(option => option.value === code)) select.add(new Option(code, code));
+        select.value = code || '';
+    }
+
     function fillAddress(fields) {
         const form = $('#cad-panel-address');
         form.reset();
-        form.elements.municipality_by.value = fields.by || 'code';
-        form.elements.street_by.value = fields.street_id ? 'id' : 'name';
-        toggleMunicipality();
-        Object.entries(fields).forEach(([name, value]) => { if (form.elements[name] && name !== 'by') form.elements[name].value = value; });
+        Object.entries(fields).forEach(([name, value]) => {
+            if (name === 'region_code') setRegion(form.elements.region_code, value);
+            else if (form.elements[name]) form.elements[name].value = value;
+        });
+        $('#cad-address-more').open = MORE_FIELDS.some(name => fields[name]);
     }
 
-    /** The address form shows the fields of the way it names the municipality and the street. */
-    function toggleMunicipality() {
-        const form = $('#cad-panel-address');
-        const by = form.elements.municipality_by.value;
-        $$('[data-municipality]', form).forEach(group => group.classList.toggle('hidden', group.dataset.municipality !== by));
-        $('[data-postal-note]', form).textContent = by === 'postal'
-            ? 'alone, it says where: every municipality it covers is searched'
-            : 'beside the municipality: tells apart two streets of one name';
-        const street = form.elements.street_by.value;
-        $$('[data-street]', form).forEach(group => group.classList.toggle('hidden', group.dataset.street !== street));
+    /**
+     * The regions (in Spain, the provinces): the INE's list, the same for every application, asked
+     * for once — the first step of the guided path and the address form's list are the same answer.
+     */
+    let regionsAsked = null;
+    /** The option of the address form's short list that asks for the whole one. */
+    const ALL_REGIONS = '__all__';
+    function ensureRegions() {
+        if (state.regionsEntry) return Promise.resolve(state.regionsEntry);
+        if (!hasApplication() || !state.base.url) return Promise.resolve(null);
+        if (!regionsAsked) {
+            regionsAsked = call('GET', '/addresses/regions', { query: { market: MARKET }, kind: 'step:regions', label: 'Province options' }).then(entry => {
+                regionsAsked = null;
+                if (entry.ok) { state.regionsEntry = entry; fillRegionList(listOf(entry.data?.options)); }
+                return entry;
+            });
+        }
+        return regionsAsked;
     }
 
     // 2 — the reference
@@ -722,34 +868,72 @@
         form.reset();
         form.elements.cadastral_reference.value = fields.cadastral_reference || '';
         form.elements.cadastre.value = fields.cadastre || '';
+        if (fields.cadastre) $('#cad-reference-more').open = true;
     }
 
+    /** What an example answers, as its tag says it: the match, or the refusal's status. */
+    const GETS = {
+        building: ['is-info', 'a building'], unit: ['is-ok', 'a unit'], reference: ['is-ok', 'found'],
+        none: ['is-quiet', 'empty list'], 422: ['is-warn', '422'], 503: ['is-warn', '503'],
+    };
+    const gets = (example) => { const [tone, text] = GETS[example.gets] || ['is-quiet', example.gets]; return `<span class="cad-gets ${tone}">${esc(text)}</span>`; };
+
+    /**
+     * The examples of each way in — what a first visit clicks — and, apart, the edge cases: the
+     * empty lists and the refusals, under «Under the hood». An example's number is its place in its
+     * own list, whichever of the two it is drawn in.
+     */
     function renderExamples() {
-        const expected = (gets) => ({ building: 'is-info', unit: 'is-ok', reference: 'is-ok', none: 'is-quiet', 422: 'is-warn', 503: 'is-warn' }[gets] || 'is-quiet');
-        const label = `<span class="cad-examples-label">${icon(isProduction() ? 'fa-solid fa-landmark' : 'fa-solid fa-flask')} ${isProduction() ? 'Real' : 'Try'}</span>`;
-        $$('input[name="examples_set"]').forEach(input => { input.checked = input.value === (isProduction() ? 'production' : 'sandbox'); });
-        $('#cad-address-examples').innerHTML = `${label}${addressExamples().map((example, i) => `
-            <button type="button" class="cad-example" data-example-address="${i}" title="Fills the form and searches">
-                <b>${esc(example.title)}</b>${example.hint ? `<small>${esc(example.hint)}</small>` : ''}<span class="cad-gets ${expected(example.gets)}">${esc(example.gets)}</span>
-            </button>`).join('')}`;
-        $('#cad-reference-examples').innerHTML = `${label}${referenceExamples().map((example, i) => `
+        const real = isProduction();
+        const walkNote = $('#cad-walk-note');
+        if (walkNote) walkNote.textContent = `Fills it in with ${WALKS[real ? 'production' : 'sandbox'].label}, one field at a time.`;
+        // each keeps its place in the whole list: that is what a click names
+        const addresses = addressExamples().map((example, i) => ({ example, i })).filter(({ example }) => exampleFits(example));
+        const references = referenceExamples().map((example, i) => ({ example, i })).filter(({ example }) => exampleFits(example));
+        $('#cad-address-examples').innerHTML = `<span class="cad-examples-label">${icon(real ? 'fa-solid fa-landmark' : 'fa-solid fa-flask')} ${real ? 'Records to try — public buildings, as a system might hold their address' : 'Records to try — the sandbox building, as a system might hold its address'}</span>
+            <div class="cad-records">${addresses.filter(({ example }) => !example.edge).map(({ example, i }) => `
+                <button type="button" class="cad-record" data-example-address="${i}" title="Splits it into the form's fields and searches">
+                    <span class="cad-record-line">${esc(example.line)}</span>
+                    <span class="cad-record-hint">${example.what ? `<b>${esc(example.what)}</b> · ` : ''}${esc(example.hint)}</span>
+                    ${icon('fa-solid fa-arrow-right')}
+                </button>`).join('')}</div>`;
+        $('#cad-reference-examples').innerHTML = `<span class="cad-examples-label">${icon(real ? 'fa-solid fa-landmark' : 'fa-solid fa-flask')} ${real ? 'Try one — public buildings' : 'Try one — the sandbox building'}</span>${references.filter(({ example }) => !example.edge).map(({ example, i }) => `
             <button type="button" class="cad-example" data-example-reference="${i}" title="Fills the form and searches">
-                ${example.use ? icon(useOf(example.use).icon) : ''}<b class="is-mono">${esc(example.title)}</b>${example.hint ? `<small>${esc(example.hint)}</small>` : ''}<span class="cad-gets ${expected(example.gets)}">${esc(example.gets)}</span>
+                ${example.use ? icon(useOf(example.use).icon) : ''}<b class="is-mono">${esc(example.title)}</b>${example.hint ? `<small>${esc(example.hint)}</small>` : ''}
             </button>`).join('')}`;
+        const edge = (kind, { example, i }) => `<button type="button" class="cad-edge" data-example-${kind}="${i}" title="Runs it above, in its own tab">
+                ${gets(example)}<span class="cad-edge-text"><b${kind === 'reference' ? ' class="is-mono"' : ''}>${esc(example.line || example.title)}</b><small>${esc(example.hint)}</small></span>${icon('fa-solid fa-arrow-up')}
+            </button>`;
+        const edges = [...addresses.filter(({ example }) => example.edge).map(item => edge('address', item)), ...references.filter(({ example }) => example.edge).map(item => edge('reference', item))];
+        const box = $('#cad-edges');
+        box.classList.toggle('hidden', !hasApplication());
+        box.innerHTML = `<div class="cad-card-head">
+                <div><span class="cad-eyebrow">${icon('fa-solid fa-vial')} Edge cases</span><h2>When the API says no</h2>
+                <p class="cad-card-sub">The answers an integration must expect, each worth meeting once. An empty list is an answer, not an error; a refusal says why in a code that never changes — what your code branches on. Each of these runs above, in its own tab.</p></div>
+                <div class="cad-card-head-actions">${docLink('finding-a-property#when-the-cadastre-is-not-answered', 'When the cadastre is not answered')}</div>
+            </div>
+            <div class="cad-edge-list">${edges.join('')}</div>`;
     }
 
+    let searchRun = 0;
     async function search(mode, body) {
         const answer = state.answers[mode];
-        answer.list = { source: 'search', pending: true, body };
+        // the same question again while it is in flight (a double-click): the one in flight answers both
+        if (answer.list?.pending && JSON.stringify(answer.list.body) === JSON.stringify(body)) return;
+        const run = ++searchRun;
+        answer.list = { source: 'search', pending: true, body, run };
         answer.property = null;
         renderAnswer();
         const entry = await call('POST', '/properties/search', { body, kind: 'search', label: mode === 'reference' ? 'Search by reference' : 'Search by address' });
+        if (state.answers[mode] !== answer || answer.list?.run !== run) return; // a later search, or another application, won
         answer.list = { source: 'search', entry, body };
         renderAnswer();
         revealAnswer();
+        // a reference names one property: nothing to choose, so it is read at once (an address match is confirmed by a click)
+        if (mode === 'reference' && state.mode === 'reference' && entry.ok && entry.data?.match === 'reference' && listOf(entry.data?.candidates).length === 1) choose(0);
     }
 
-    // 3 — step by step
+    // 1 — step by step
 
     /**
      * The path, from where it starts. The postal code has two moments: `postalAsked` is the code
@@ -763,16 +947,28 @@
             typed: { region: '', postal: '', municipality: '', street: '', number: '' },
             /** The unit parts picked from the unit step's `choices`, sent as its filters (`staircase=2`). */
             unitFilters: {},
-            answers: {},
+            /** A province that does not answer today, asked about all the same (with the API details). */
+            askAnyway: false,
+            /** What each list on screen was asked with: the same question is not sent twice. */
+            asked: {},
+            /** The whole list of provinces, when it could not be read: said beside the ones that answer. */
+            regionsProblem: null,
+            /** The street's numbers when they all came in one answer: what is typed then filters them here, with no call. */
+            numbersAll: null,
+            // the provinces are one list for everyone: asked for once, wherever it was first needed
+            answers: state.regionsEntry ? { regions: state.regionsEntry } : {},
             pending: {},
         };
     }
 
+    /**
+     * The path opens without a call: the provinces that answer today are read off the coverage the
+     * page already has, and every other list waits for what the person types.
+     */
     function startSteps() {
+        if (!hasApplication() || !state.base.url) return;
         if (!state.steps) state.steps = freshSteps(document.querySelector('input[name="steps_start"]:checked')?.value || 'region');
         renderSteps();
-        const s = state.steps;
-        if (s.start === 'region' && !s.region && !s.answers.regions) loadStep('regions');
     }
 
     /** The steps of the path chosen, each with what it is, what was picked and whether it is open. */
@@ -782,7 +978,7 @@
             ? ['region', 'municipality', 'street', 'number', 'unit']
             : ['postal', 'street', 'number', 'unit'];
         const picked = {
-            region: s.region && `${s.region.region_code} · ${s.region.name}`,
+            region: s.region && s.region.name,
             postal: s.postal && `${s.postal}${s.municipality ? ` · ${s.municipality.name}` : ''}`,
             municipality: s.municipality && s.municipality.name,
             street: s.street && s.street.label,
@@ -793,14 +989,26 @@
         return plan.map((key, index) => ({ key, index, picked: picked[key], open: key === firstOpen }));
     }
 
+    /** Each step in the page's words; `endpoint` is what answers it, shown with the API details. */
     const STEP_TEXT = {
-        region: { title: 'Region', icon: 'fa-solid fa-map', placeholder: 'Filter the regions (in Spain, the provinces)', endpoint: 'addresses/regions' },
-        postal: { title: 'Postal code', icon: 'fa-solid fa-envelope', placeholder: '20001', endpoint: 'addresses/municipalities?postal_code=…' },
-        municipality: { title: 'Municipality', icon: 'fa-solid fa-city', placeholder: 'Type its name', endpoint: 'addresses/municipalities' },
-        street: { title: 'Street', icon: 'fa-solid fa-road', placeholder: 'Type its name', endpoint: 'addresses/streets' },
-        number: { title: 'Number', icon: 'fa-solid fa-hashtag', placeholder: 'Type the number', endpoint: 'addresses/numbers' },
-        unit: { title: 'Unit', icon: 'fa-solid fa-door-open', endpoint: 'addresses/units' },
+        region: { title: 'Province', icon: 'fa-solid fa-map', placeholder: 'Filter the provinces', endpoint: 'GET /addresses/regions' },
+        postal: { title: 'Postal code', icon: 'fa-solid fa-envelope', placeholder: '20001', endpoint: 'GET /addresses/municipalities?postal_code=…' },
+        municipality: { title: 'Town or city', icon: 'fa-solid fa-city', placeholder: 'Start typing its name, in either language', endpoint: 'GET /addresses/municipalities' },
+        street: {
+            title: 'Street', icon: 'fa-solid fa-road', placeholder: 'Start typing its name', endpoint: 'GET /addresses/streets',
+            sub: 'No need to say whether it is a calle, an avenida or a kalea: that comes with the street you pick, as the cadastre records it.',
+        },
+        number: { title: 'Number', icon: 'fa-solid fa-hashtag', placeholder: 'Type the number', endpoint: 'GET /addresses/numbers' },
+        unit: { title: 'Staircase, floor, door', icon: 'fa-solid fa-door-open', endpoint: 'GET /addresses/units' },
     };
+    /**
+     * The fewest letters a name's list is asked with: every list is a counted call, and the first
+     * twenty names of a city in alphabetical order help nobody. Enter asks at any length.
+     */
+    const MIN_LETTERS = { municipality: 2, street: 3 };
+    const canAsk = (key) => !MIN_LETTERS[key] || (state.steps.typed[key] || '').trim().length >= MIN_LETTERS[key];
+    /** How a loose match is said in plain words (`matched_by`); an exact one or the start of a word needs no saying. */
+    const MATCHED_BY = { alias: 'its other name', sound: 'sounds like it', typo: 'close spelling' };
 
     function renderSteps() {
         const box = $('#cad-steps');
@@ -813,7 +1021,7 @@
             return `<li class="cad-step ${status}" data-step="${step.key}">
                 <div class="cad-step-head">
                     <span class="cad-step-dot">${step.picked ? icon('fa-solid fa-check') : step.index + 1}</span>
-                    <div class="cad-step-title"><b>${text.title}</b>${step.picked ? `<span>${esc(step.picked)}</span>` : `<code>${esc(text.endpoint)}</code>`}</div>
+                    <div class="cad-step-title"><b>${text.title}</b>${step.picked ? `<span>${esc(step.picked)}</span>` : ''}<code class="cad-tech">${esc(text.endpoint)}</code></div>
                     ${change}
                 </div>
                 ${step.open ? `<div class="cad-step-body">${stepBody(step.key)}</div>` : ''}
@@ -827,20 +1035,36 @@
     function stepBody(key) {
         const s = state.steps;
         const text = STEP_TEXT[key];
+        const hint = (name) => `<button type="button" class="cad-hint" data-step-hint="${name}">${icon('fa-solid fa-wand-magic-sparkles')} ${esc(stepHint(name).shown)}</button>`;
         if (key === 'unit') return '<div class="cad-step-options" data-step-options="unit"></div>';
         if (key === 'postal') {
             return `<form class="cad-typeahead" data-postal-form>
-                    <input name="postal" inputmode="numeric" maxlength="5" value="${esc(s.typed.postal || '')}" placeholder="${text.placeholder}" autocomplete="off" aria-label="Postal code">
+                    <input name="postal" inputmode="numeric" maxlength="5" value="${esc(s.typed.postal || '')}" placeholder="${esc(stepHint('postal').value || text.placeholder)}" autocomplete="off" aria-label="Postal code">
                     <button type="submit" class="cad-btn is-small is-primary">${icon('fa-solid fa-arrow-right')} Continue</button>
                 </form>
-                <button type="button" class="cad-hint" data-step-hint="postal">${icon('fa-solid fa-flask')} ${esc(stepHint('postal').shown)}</button>
+                ${hint('postal')}
                 <div class="cad-step-options" data-step-options="postal"></div>`;
         }
+        // the provinces that answer today need no call; the whole list has a filter once it is asked for
+        if (key === 'region' && !s.answers.regions) return '<div class="cad-step-options" data-step-options="region"></div>';
+        // a province with nothing behind it is said here, without a call that would only be refused
+        if (key === 'municipality' && !s.askAnyway && answersIn(s.region) === false) {
+            const real = isProduction();
+            return `<p class="cad-step-off">${icon('fa-solid fa-hourglass-half')}<span>${real
+                ? `<b>${esc(s.region.name)} is not loaded yet.</b> The cadastre that keeps it is planned, not live: an application asking here is told so, and your form lets the person type the data.`
+                : `<b>Nothing in ${esc(s.region.name)} for a sandbox application.</b> Its one building is in ${esc(SANDBOX.regionName)}.`}</span></p>
+                <div class="cad-step-off-actions">
+                    <button type="button" class="cad-btn is-small" data-step-change="region">${icon('fa-solid fa-arrow-left')} Another province</button>
+                    <button type="button" class="cad-link-btn cad-tech" data-ask-anyway>${real ? 'Ask anyway: see the 503' : 'Ask anyway'}</button>
+                </div>`;
+        }
+        const placeholder = MIN_LETTERS[key] && state.stepsMatch === 'starts_with' ? 'Type how any of its words starts' : text.placeholder;
         return `<div class="cad-typeahead">
                 ${icon('fa-solid fa-magnifying-glass')}
-                <input data-step-input="${key}" value="${esc(s.typed[key] || '')}" placeholder="${text.placeholder}" autocomplete="off" spellcheck="false" aria-label="${text.title}">
+                <input data-step-input="${key}" value="${esc(s.typed[key] || '')}" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${text.title}">
             </div>
-            <button type="button" class="cad-hint" data-step-hint="${key}">${icon('fa-solid fa-flask')} ${esc(stepHint(key).shown)}</button>
+            ${text.sub ? `<p class="cad-step-sub">${text.sub}</p>` : ''}
+            ${hint(key)}
             <div class="cad-step-options" data-step-options="${key}"></div>`;
     }
 
@@ -849,14 +1073,14 @@
         const s = state.steps;
         const typed = (s.typed[key] || '').trim();
         if (key === 'regions') return { path: '/addresses/regions', query: { market: MARKET } };
-        // what is typed goes as `starts_with` (the typeahead) or `q` (however written, best first)
-        const typedAs = state.stepsMatch === 'q' ? 'q' : 'starts_with';
+        // what is typed goes as `q` (however written, best first) or `starts_with` (the start of a word)
+        const typedAs = state.stepsMatch === 'starts_with' ? 'starts_with' : 'q';
         if (key === 'municipality') return { path: '/addresses/municipalities', query: { market: MARKET, region_code: s.region.region_code, [typedAs]: typed, limit: 20 } };
         if (key === 'postal') return { path: '/addresses/municipalities', query: { market: MARKET, postal_code: s.postalAsked, limit: 20 } };
         if (key === 'street') {
             return { path: '/addresses/streets', query: { market: MARKET, municipality_code: s.municipality?.municipality_code, postal_code: s.start === 'postal' ? s.postal : '', [typedAs]: typed, limit: 20 } };
         }
-        if (key === 'number') return { path: '/addresses/numbers', query: { market: MARKET, street_id: s.street.street_id, starts_with: typed, limit: 60 } };
+        if (key === 'number') return { path: '/addresses/numbers', query: { market: MARKET, street_id: s.street.street_id, starts_with: typed, limit: 200 } };
         if (key === 'unit') return { path: '/addresses/units', query: { market: MARKET, street_id: s.street.street_id, number: s.number.number, ...s.unitFilters, limit: 50 } };
         return null;
     }
@@ -867,15 +1091,24 @@
         if (!ask) return;
         const token = (s.pending[key] || 0) + 1;
         s.pending[key] = token;
+        const question = JSON.stringify(ask.query);
+        s.asked[key] = question;
+        if (key === 'regions') s.regionsProblem = null;
         renderStepOptions(key === 'regions' ? 'region' : key, { loading: true });
         const entry = await call('GET', ask.path, { query: ask.query, kind: `step:${key}`, label: `${STEP_TEXT[key === 'regions' ? 'region' : key].title} options` });
-        if (state.steps !== s || s.pending[key] !== token) return; // a later keystroke, or a new path, won
-        s.answers[key] = entry;
+        if (state.steps !== s || s.pending[key] !== token) return null; // a later keystroke, or a new path, won
+        if (!entry.ok && s.asked[key] === question) delete s.asked[key]; // a refusal or a failure may be asked again
         if (key === 'regions') {
-            if (entry.ok) fillRegionList(listOf(entry.data?.options));
-            renderStepOptions('region');
+            if (entry.ok) { s.answers.regions = entry; state.regionsEntry = entry; fillRegionList(listOf(entry.data?.options)); }
+            // not read: the provinces that answer stay on screen, with the reason and the way to ask again
+            else s.regionsProblem = entry;
+            // the whole list brings its filter: the step is drawn again, with the field in it
+            if (!s.region && s.start === 'region') { renderSteps(); focusStep(); }
             return;
         }
+        s.answers[key] = entry;
+        // a street's numbers that came whole are filtered here from now on, with no further call
+        if (key === 'number') s.numbersAll = entry.ok && !ask.query.starts_with && !entry.data?.truncated ? entry : s.numbersAll;
         if (key === 'unit') {
             state.answers.steps.list = { source: 'units', entry, street: s.street, number: s.number, filters: { ...s.unitFilters } };
             state.answers.steps.property = null;
@@ -885,18 +1118,97 @@
         renderStepOptions(key);
     }
 
-    function fillRegionList(options) {
-        state.regions = options;
-        $('#cad-regions').innerHTML = options.map(option => `<option value="${esc(option.region_code)}">${esc(option.name)}</option>`).join('');
+    /**
+     * The provinces, in the address form's list too: the one it had picked stays picked. `partial`
+     * is the short list read off the coverage, closed by the option that asks for the whole one.
+     */
+    function fillRegionList(options, { partial = false } = {}) {
+        if (!partial) state.regions = options;
+        const select = $('#cad-address-region');
+        const chosen = select.value === ALL_REGIONS ? '' : select.value;
+        select.innerHTML = `<option value="">Choose…</option>${options.map(option => `<option value="${esc(option.region_code)}">${esc(option.name)}</option>`).join('')}${partial ? `<option value="${ALL_REGIONS}">Every province…</option>` : ''}`;
+        setRegion(select, chosen);
     }
 
+    /**
+     * The provinces known without asking: the ones whose cadastre the coverage — already read —
+     * lists as live, or the sandbox building's. Each is shaped as an option of the regions' list.
+     */
+    function quickRegions() {
+        if (!isProduction()) return [{ region_code: SANDBOX.region, name: SANDBOX.regionName, cadastre: SANDBOX.cadastre }];
+        if (!state.coverage?.ok) return [];
+        return listOf(state.coverage.data?.cadastres).filter(row => row.status === 'live').flatMap(row => {
+            const codes = listOf(row.region_codes);
+            return codes.map(code => ({ region_code: code, name: codes.length === 1 ? row.territory : `${row.territory} (${code})`, cadastre: row.cadastre }));
+        });
+    }
+
+    /**
+     * Whether a region is one this application finds anything in: for a production one, a region
+     * whose cadastre the coverage lists as live; for a sandbox one, the sandbox building's. Null
+     * while the coverage has not said.
+     */
+    function answersIn(option) {
+        if (!isProduction()) return option.region_code === SANDBOX.region;
+        if (!state.coverage?.ok) return null;
+        return listOf(state.coverage.data?.cadastres).some(row => row.cadastre === option.cadastre && row.status === 'live');
+    }
+
+    /**
+     * The provinces on screen: the ones that answer today until the whole list is asked for; then
+     * all of them, what is typed filtering them, the ones that answer first.
+     */
+    function regionOptions() {
+        const s = state.steps;
+        if (!s?.answers.regions?.ok) return quickRegions();
+        let options = listOf(s.answers.regions.data?.options);
+        const query = R.fold(s.typed.region || '');
+        if (query) options = options.filter(option => R.fold(`${option.region_code} ${option.name}`).split(/[\s/]+/).some(word => word.startsWith(query)) || option.region_code.startsWith(query));
+        return [...options.filter(option => answersIn(option) !== false), ...options.filter(option => answersIn(option) === false)];
+    }
+
+    /** The numbers on screen: the answer as it came, or — when the street's numbers all came at once — the ones that start with what is typed. */
+    function numberOptions() {
+        const s = state.steps;
+        if (!s.numbersAll) return listOf(s.answers.number?.data?.options);
+        const query = R.fold(s.typed.number || '');
+        return listOf(s.numbersAll.data?.options).filter(option => !query || R.fold(option.number).startsWith(query));
+    }
+
+    /** The walk in flight: any move of the person's own — a pick, a keystroke, a change — ends it. */
+    let walking = 0;
     const debounced = {};
+    /**
+     * Something typed in a step. A name waits for its letters and for a pause before it is asked
+     * for — every list is a counted call; the provinces and a street's numbers, once here, are
+     * filtered in the page.
+     */
+    /** Whether the list on screen was asked with exactly what would be asked now: then there is nothing to ask. */
+    const asksTheSame = (key) => { const ask = stepQuery(key); return !!ask && state.steps.asked[key] === JSON.stringify(ask.query); };
+
     function typed(key, value) {
+        walking += 1;
         const s = state.steps;
         s.typed[key] = value;
-        if (key === 'region') { renderStepOptions('region'); return; }
         clearTimeout(debounced[key]);
-        debounced[key] = setTimeout(() => loadStep(key), 260);
+        if (key === 'region' || (key === 'number' && s.numbersAll)) { renderStepOptions(key); return; }
+        if (!canAsk(key)) {
+            // too few letters: what an earlier, longer text found is not this text's answer
+            s.pending[key] = (s.pending[key] || 0) + 1;
+            delete s.answers[key];
+            delete s.asked[key];
+            renderStepOptions(key);
+            return;
+        }
+        debounced[key] = setTimeout(() => {
+            // the pause ended on a step the person has left — picked, changed, another path: nothing to ask
+            if (state.steps !== s || stepPlan().find(step => step.open)?.key !== key) return;
+            // the street's numbers arrived whole meanwhile: what is typed filters them here
+            if (key === 'number' && s.numbersAll) { renderStepOptions(key); return; }
+            // a space after the same letters: the list on screen is already this text's
+            if (asksTheSame(key)) return;
+            loadStep(key);
+        }, 350);
     }
 
     /** One list of options, how many there were, the answer's name and the citation its sources ask for. */
@@ -912,9 +1224,21 @@
         // the postal code goes on to its streets even when its municipalities could not be read: they
         // are only a filter. An empty list is different: no municipality means no street either.
         const goOn = key === 'postal' && s.postalAsked
-            ? `<button type="button" class="cad-btn is-small is-primary cad-go-on" data-postal-all>${icon('fa-solid fa-arrow-right')} Streets of ${esc(s.postalAsked)}${s.municipality ? ` in ${esc(s.municipality.name)}` : ''}</button>` : '';
+            ? `<button type="button" class="cad-btn is-small is-primary cad-go-on" data-postal-all>${icon('fa-solid fa-arrow-right')} Go on with ${esc(s.postalAsked)}${s.municipality ? `, ${esc(s.municipality.name)}` : ''}</button>` : '';
+        if (key === 'region' && !entry) {
+            // no call yet: the provinces that answer today, read off the coverage, and the way to all of them
+            const quick = regionOptions();
+            const waiting = isProduction() && (!state.coverage || state.coverage.pending);
+            const failed = s.regionsProblem ? problem(s.regionsProblem, { title: isRouteMissing(s.regionsProblem) ? 'This step is not in the service yet' : 'The whole list of provinces could not be read' }) : '';
+            box.innerHTML = `${failed}${quick.length ? `<p class="cad-options-group">${isProduction() ? 'Answering today' : 'Where the sandbox building is'}</p>
+                    <div class="cad-options">${quick.map((option, i) => optionButton('region', option, i)).join('')}</div>` : waiting ? `<p class="cad-muted">${icon('fa-solid fa-circle-notch fa-spin')} Asking which provinces answer…</p>` : ''}
+                <button type="button" class="cad-link-btn cad-all-regions" data-regions-all>${icon('fa-solid fa-list')} Every province</button>`;
+            return;
+        }
         if (!entry) {
-            box.innerHTML = key === 'postal' ? '<p class="cad-muted">Type a postal code: the streets it covers come next.</p>' : '';
+            const letters = MIN_LETTERS[key];
+            box.innerHTML = key === 'postal' ? '<p class="cad-muted">Type a postal code: the streets it covers come next.</p>'
+                : letters ? `<p class="cad-muted">${letters === 2 ? 'Two' : 'Three'} letters or more, and its matches are listed — or press Enter.</p>` : '';
             return;
         }
         if (!entry.ok) {
@@ -923,45 +1247,57 @@
         }
         if (key === 'unit') {
             const count = listOf(entry.data?.options).length;
-            const filters = Object.entries(s.unitFilters).map(([part, value]) => `<code>${esc(part)}=${esc(value)}</code>`).join(' ');
+            const filters = Object.entries(s.unitFilters).map(([part, value]) => esc((choiceLabel(part, value) || `${UNIT_PARTS[part] || part} ${value}`).toLowerCase())).join(', ');
             const asks = listOf(entry.data?.choices).length;
-            box.innerHTML = `<p class="cad-step-pointer">${icon('fa-solid fa-arrow-right')}<span><b>${count === 1 ? 'One property' : `${count} properties`}</b> at ${esc(s.street.label)} ${esc(s.number.number)}${filters ? ` with ${filters}` : ''} — ${asks ? 'narrow them by what is still to choose, or pick yours,' : 'pick yours'} in the answer.</span></p>
-                <button type="button" class="cad-btn is-small is-quiet cad-go-on" data-steps-to-search title="Fills the address form with this street_id and number, and searches: the answer carries each candidate's probability">${icon('fa-solid fa-magnifying-glass')} <span>The same as a search: <code>street_id</code> + number</span></button>${meta(entry)}`;
+            box.innerHTML = `<p class="cad-step-pointer">${icon('fa-solid fa-arrow-right')}<span><b>${count === 1 ? 'One property' : `${count} properties`}</b> at ${esc(s.street.label)} ${esc(s.number.number)}${filters ? `, ${filters}` : ''} — ${asks ? 'say which one below, or pick it' : 'pick it'} in the answer.</span></p>
+                ${choicesBlock(state.answers.steps.list, entry.data || {})}
+                <button type="button" class="cad-btn is-small is-quiet cad-go-on cad-tech" data-steps-to-search title="Fills the address form with this street_id and number, and searches: the answer carries each candidate's probability">${icon('fa-solid fa-magnifying-glass')} <span>The same as a search: <code>street_id</code> + number</span></button>`;
             return;
         }
-        let options = listOf(entry.data?.options);
-        if (key === 'region') {
-            const query = R.fold(s.typed.region || '');
-            if (query) options = options.filter(option => R.fold(`${option.region_code} ${option.name}`).split(/[\s/]+/).some(word => word.startsWith(query)) || option.region_code.startsWith(query));
-        }
-        const html = options.map((option, i) => optionButton(key, option, i)).join('');
-        const none = !options.length ? `<p class="cad-muted">${key === 'postal' ? 'No municipality has this postal code.' : state.stepsMatch === 'q' && key !== 'number' ? 'Nothing resembles that.' : 'Nothing starts with that.'}</p>` : '';
+        const options = key === 'region' ? regionOptions() : key === 'number' ? numberOptions() : listOf(entry.data?.options);
+        // the provinces in two groups, once it is known which ones answer this application
+        const groups = key === 'region' && options.some(option => answersIn(option) === false);
+        const group = (off) => `<p class="cad-options-group">${off
+            ? (isProduction() ? 'Not loaded yet<span class="cad-tech"> — a question here is answered <code>503</code></span>' : 'Nothing here for a sandbox application')
+            : (isProduction() ? 'Answering today' : 'Where the sandbox building is')}</p>`;
+        const html = options.map((option, i) => {
+            const off = groups && answersIn(option) === false;
+            const first = groups && (i === 0 || (answersIn(options[i - 1]) === false) !== off);
+            return `${first ? group(off) : ''}${optionButton(key, option, i)}`;
+        }).join('');
+        const sandboxOnly = !isProduction() && ['postal', 'municipality', 'street'].includes(key);
+        const none = !options.length ? `<p class="cad-muted">${sandboxOnly
+            ? `Nothing here for a sandbox application: it only finds its one invented building, ${esc(SANDBOX.label)}. A production application is answered from the real cadastres.`
+            : key === 'postal' ? 'No town has this postal code.' : state.stepsMatch !== 'starts_with' && MIN_LETTERS[key] ? 'Nothing resembles that.' : 'Nothing starts with that.'}</p>` : '';
         const intro = key === 'postal' && options.length
-            ? `<p class="cad-step-sub">The municipalities this postal code covers. Pick one to list only its streets, or go on with all of them.</p>` : '';
-        box.innerHTML = `${intro}<div class="cad-options ${key === 'number' ? 'is-numbers' : ''}">${html}</div>${none}${options.length ? goOn : ''}${meta(entry, key === 'region' ? options.length : null)}`;
+            ? `<p class="cad-step-sub">The towns this postal code covers. Pick one to look only among its streets, or go on with all of them.</p>` : '';
+        box.innerHTML = `${intro}<div class="cad-options ${key === 'number' ? 'is-numbers' : ''}">${html}</div>${none}${options.length ? goOn : ''}${meta(entry, key === 'region' || (key === 'number' && state.steps.numbersAll) ? options.length : null)}`;
     }
 
     function optionButton(key, option, i) {
         const s = state.steps;
         if (key === 'region') {
-            return `<button type="button" class="cad-option" data-pick="region" data-i="${i}" data-code="${esc(option.region_code)}">
-                <code>${esc(option.region_code)}</code><b>${esc(option.name)}</b><small>${esc(option.cadastre)}</small></button>`;
+            return `<button type="button" class="cad-option${answersIn(option) === false ? ' is-off' : ''}" data-pick="region" data-i="${i}" data-code="${esc(option.region_code)}">
+                <b>${esc(option.name)}</b><small class="cad-tech"><code>${esc(option.region_code)}</code> · ${esc(option.cadastre)}</small></button>`;
         }
         if (key === 'municipality' || key === 'postal') {
             const chosen = key === 'postal' && s.municipality && s.municipality.municipality_code === option.municipality_code;
             return `<button type="button" class="cad-option${chosen ? ' is-chosen' : ''}" data-pick="${key}" data-i="${i}">
-                <code>${esc(option.municipality_code)}</code><b>${esc(option.name)}</b><small>${esc(option.cadastre)}${scoreOf(option)}</small></button>`;
+                <b>${esc(option.name)}</b>${looseMatch(option)}<small class="cad-tech"><code>${esc(option.municipality_code)}</code> · ${esc(option.cadastre)}${scoreOf(option)}</small></button>`;
         }
         if (key === 'street') {
             const codes = listOf(option.postal_codes).map(code => `<span class="cad-code">${esc(code)}</span>`).join(' ');
             return `<button type="button" class="cad-option is-street" data-pick="street" data-i="${i}">
-                <b>${esc(option.label)}</b><small>${esc(option.municipality_name)}${codes ? ` · ${codes}` : ''}${scoreOf(option)}</small></button>`;
+                <b>${esc(option.label)}</b><small>${esc(option.municipality_name)}${codes ? ` · ${codes}` : ''}${looseMatch(option)}<span class="cad-tech">${scoreOf(option)}</span></small></button>`;
         }
         if (key === 'number') {
             return `<button type="button" class="cad-option is-number" data-pick="number" data-i="${i}" title="${option.postal_code ? `Postal code ${esc(option.postal_code)}` : ''}">${esc(option.number)}</button>`;
         }
         return '';
     }
+
+    /** A match that is not the name as typed, said in plain words: the other language's name, a close spelling, the same sound. */
+    const looseMatch = (option) => (MATCHED_BY[option.matched_by] ? `<em class="cad-loose">${MATCHED_BY[option.matched_by]}</em>` : '');
 
     /** With `q`, how well an option matched what was typed and why — the service's own words. */
     function scoreOf(option) {
@@ -974,8 +1310,8 @@
     function meta(entry, shown = null) {
         const data = entry.data || {};
         const total = shown !== null ? `${shown} of ${data.total ?? listOf(data.options).length}` : `${listOf(data.options).length} of ${data.total ?? '?'}`;
-        const truncated = data.truncated ? `<span class="rk-tag is-warn" title="There were more: type more to narrow it (starts_with)">truncated — type more</span>` : '';
-        return `<div class="cad-meta"><span class="cad-count">${total}</span>${truncated}${requestIdChip(entry, { quiet: true })}</div>${sources(data.sources)}`;
+        const truncated = data.truncated ? `<span class="rk-tag is-warn" title="There were more than fit: type more to narrow the list">type more to narrow it</span>` : '';
+        return `<div class="cad-meta"><span class="cad-count">${total}</span>${truncated}<span class="cad-tech">${requestIdChip(entry, { quiet: true })}</span></div>${sources(data.sources)}`;
     }
 
     function sources(list) {
@@ -985,23 +1321,19 @@
     }
 
     function pick(key, i) {
+        walking += 1;
         const s = state.steps;
-        const entry = key === 'region' ? s.answers.regions : s.answers[key];
-        let options = listOf(entry?.data?.options);
-        if (key === 'region') {
-            const query = R.fold(s.typed.region || '');
-            if (query) options = options.filter(option => R.fold(`${option.region_code} ${option.name}`).split(/[\s/]+/).some(word => word.startsWith(query)) || option.region_code.startsWith(query));
-        }
+        const options = key === 'region' ? regionOptions() : key === 'number' ? numberOptions() : listOf(s.answers[key]?.data?.options);
         const option = options[i];
         if (!option) return;
-        if (key === 'region') { s.region = option; resetAfter('region'); renderSteps(); loadStep('municipality'); return; }
-        if (key === 'municipality') { s.municipality = option; resetAfter('municipality'); renderSteps(); loadStep('street'); return; }
+        if (key === 'region') { s.region = option; s.askAnyway = false; resetAfter('region'); renderSteps(); focusStep(); return; }
+        if (key === 'municipality') { s.municipality = option; resetAfter('municipality'); renderSteps(); focusStep(); return; }
         if (key === 'postal') {
             s.municipality = s.municipality && s.municipality.municipality_code === option.municipality_code ? null : option;
             renderStepOptions('postal');
             return;
         }
-        if (key === 'street') { s.street = option; resetAfter('street'); renderSteps(); loadStep('number'); return; }
+        if (key === 'street') { s.street = option; resetAfter('street'); renderSteps(); loadStep('number'); focusStep(); return; }
         if (key === 'number') { s.number = option; resetAfter('number'); renderSteps(); loadStep('unit'); }
     }
 
@@ -1013,11 +1345,68 @@
     function stepsToSearch() {
         const s = state.steps;
         if (!s?.street || !s?.number) return;
-        const fields = { by: 'code', street_id: s.street.street_id, number: s.number.number, ...s.unitFilters };
-        if (s.start === 'postal' && s.postal) Object.assign(fields, { by: 'postal', postal_code: s.postal });
+        const fields = { street_id: s.street.street_id, number: s.number.number, ...s.unitFilters };
+        if (s.start === 'postal' && s.postal) fields.postal_code = s.postal;
         fillAddress(fields);
         setMode('address');
         search('address', addressBody($('#cad-panel-address')));
+    }
+
+    /**
+     * The example walked for the person, one step at a time: each value is typed into its step and
+     * picked from the list the service answers — the same calls a person's own typing makes. It
+     * stops, with the step's own message on screen, wherever a list does not have it.
+     */
+    async function walk() {
+        const plan = WALKS[isProduction() ? 'production' : 'sandbox'];
+        const run = ++walking;
+        const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+        const radio = document.querySelector('input[name="steps_start"][value="region"]');
+        if (radio) radio.checked = true;
+        state.steps = freshSteps('region');
+        state.answers.steps = { list: null, property: null };
+        const s = state.steps;
+        const current = () => run === walking && state.steps === s;
+        renderSteps();
+        renderAnswer();
+        let region = regionOptions().find(option => option.region_code === plan.region);
+        if (!region) {
+            // not among the provinces known to answer: the whole list is asked for, as the person would
+            await loadStep('regions');
+            if (!current()) return;
+            region = listOf(s.answers.regions?.data?.options).find(option => option.region_code === plan.region);
+        }
+        if (!current() || !region) return;
+        await pause(350);
+        if (!current()) return;
+        s.region = region;
+        // a province the coverage says does not answer: its own message, and no call that would only be refused
+        if (answersIn(region) === false) { renderSteps(); return; }
+        const steps = [
+            ['municipality', plan.municipality, (options) => options[0]],
+            ['street', plan.street, (options) => options[0]],
+            ['number', plan.number, (options) => options.find(option => option.number === plan.number) || options[0]],
+        ];
+        for (const [key, text, choose] of steps) {
+            if (!current()) return;
+            if (key !== 'number') s.typed[key] = text;
+            renderSteps();
+            await loadStep(key);
+            if (!current()) return;
+            const option = s.answers[key]?.ok ? choose(listOf(s.answers[key].data?.options)) : null;
+            if (!option) return;
+            if (key === 'number') {
+                s.typed[key] = text;
+                const input = document.querySelector('[data-step-input="number"]');
+                if (input) input.value = text;
+                renderStepOptions(key);
+            }
+            await pause(450);
+            if (!current()) return;
+            s[key] = option;
+        }
+        renderSteps();
+        loadStep('unit');
     }
 
     /** A step changed: everything after it is dropped, its answers and the property too. */
@@ -1029,7 +1418,11 @@
             if (later === 'street') s.street = null;
             if (later === 'number') s.number = null;
             if (later !== 'unit') s.typed[later] = '';
+            if (later === 'number') s.numbersAll = null;
             delete s.answers[later];
+            delete s.asked[later];
+            // a list still on its way for a step that was just dropped is not this path's answer
+            s.pending[later] = (s.pending[later] || 0) + 1;
         });
         s.unitFilters = {};
         state.answers.steps.list = null;
@@ -1038,15 +1431,17 @@
     }
 
     function changeStep(key) {
+        walking += 1;
         const s = state.steps;
-        if (key === 'region') { s.region = null; s.typed.region = ''; resetAfter('region'); }
+        if (key === 'region') { s.region = null; s.typed.region = ''; s.askAnyway = false; resetAfter('region'); }
         if (key === 'postal') { s.postal = ''; resetAfter('postal'); }
         if (key === 'municipality') { s.municipality = null; resetAfter('municipality'); }
         if (key === 'street') { s.street = null; resetAfter('street'); }
         if (key === 'number') { s.number = null; resetAfter('number'); }
         renderSteps();
         const open = stepPlan().find(step => step.open);
-        if (open && open.key !== 'region' && open.key !== 'postal' && !s.answers[open.key]) loadStep(open.key);
+        if (open && ['municipality', 'street', 'number'].includes(open.key) && !s.answers[open.key] && canAsk(open.key)
+            && !(open.key === 'municipality' && !s.askAnyway && answersIn(s.region) === false)) loadStep(open.key);
         focusStep();
     }
 
@@ -1057,17 +1452,29 @@
 
     // ---------------------------------------------------------------- the answer: candidates, then one property
 
+    /** What else the read carries, beside the four figures (the docs: «What it answers, and what it does not»). */
+    const COMES_BACK = [
+        ['fa-solid fa-barcode', 'Its cadastral reference'],
+        ['fa-solid fa-location-dot', 'Its address, as the cadastre records it'],
+        ['fa-solid fa-puzzle-piece', 'Every piece: the home, its garage, its storage room'],
+        ['fa-solid fa-building', 'The building: floors, dwellings, lift'],
+        ['fa-solid fa-scale-balanced', 'The official source, ready to cite'],
+    ];
+
     function renderAnswer() {
         const box = $('#cad-answer');
         const answer = state.answers[state.mode];
         if (!hasApplication()) { box.innerHTML = ''; return; }
         if (!answer.list) {
-            const where = state.mode === 'steps' ? 'Walk the steps on the left' : 'Fill the form on the left, or try an example';
+            const where = { steps: 'Fill in the address in the form, one field at a time', reference: 'Type a reference in the form, or try one of the examples', address: 'Pick a record in the form, or fill in the fields' }[state.mode];
             box.innerHTML = `<div class="cad-answer-empty">
-                <div class="cad-answer-empty-icon">${icon('fa-solid fa-house-circle-check')}</div>
-                <b>The answer lands here</b>
-                <p>${where}. First the candidates — several is the normal answer for a building — then the one property your user picks, read with its pieces, its building and the citation its cadastre asks for.</p>
-                ${docLink('finding-a-property#what-comes-back', 'What comes back')}
+                <span class="cad-eyebrow">${icon('fa-solid fa-house-circle-check')} Your form — pre-filled</span>
+                <b>What your form receives</b>
+                <p>${where}. The property's figures land here, with the source to cite.</p>
+                <div class="cad-figures is-ghost" aria-hidden="true">${['Surface', 'Year built', 'Main use', 'Pieces'].map(label => `<div class="cad-figure"><span>${label}</span><b>—</b><small>from the cadastre</small></div>`).join('')}</div>
+                <ul class="cad-comes-back">${COMES_BACK.map(([symbol, text]) => `<li>${icon(symbol)}<span>${text}</span></li>`).join('')}</ul>
+                <p class="cad-answer-empty-not">Not who owns it, nor what it is worth: no cadastre publishes either.</p>
+                ${docLink('the-property', 'The property')}
             </div>`;
             return;
         }
@@ -1076,11 +1483,22 @@
 
     function journey(answer) {
         const list = answer.list;
-        const first = list.source === 'units' ? `${icon('fa-solid fa-list-ol')} Units at ${esc(list.street?.label || '')} ${esc(list.number?.number || '')}`
-            : state.mode === 'reference' ? `${icon('fa-solid fa-barcode')} Search by reference` : `${icon('fa-solid fa-rectangle-list')} Search by address`;
+        const first = list.source === 'units' ? `${icon('fa-solid fa-list-ol')} ${esc(list.street?.label || '')} ${esc(list.number?.number || '')}`
+            : state.mode === 'reference' ? `${icon('fa-solid fa-barcode')} By reference` : `${icon('fa-solid fa-database')} Address on file`;
         const chosen = answer.property ? `<i class="fa-solid fa-chevron-right cad-journey-sep"></i><span class="is-current">${icon('fa-solid fa-house')} ${esc(answer.property.candidate.cadastral_reference)}</span>` : '';
         return `<nav class="cad-journey"><span class="${answer.property ? '' : 'is-current'}">${first}</span>${chosen}</nav>`;
     }
+
+    /** How long an answer took, as this browser measured it: from sending the request to reading the answer. */
+    const took = (entry) => (entry && !entry.pending && !entry.network ? `<span class="cad-took cad-tech" title="From sending the request to reading the answer, measured in this browser — the network included">${icon('fa-solid fa-bolt')} ${entry.ms} ms</span>` : '');
+
+    /** The language the unit labels come in: asked for with each request (`Accept-Language`); the values never change. */
+    const labelsSwitch = () => `<div class="cad-lang cad-tech" title="The language a floor's or a door's label comes in (Accept-Language). Its value — what you send back — never changes.">
+            <span>Labels</span>
+            <div class="cad-segment is-small" role="radiogroup" aria-label="The language of the labels">
+                ${LABEL_LANGUAGES.map(language => `<label><input type="radio" name="labels_language" value="${language}" ${state.language === language ? 'checked' : ''}><span>${language.toUpperCase()}</span></label>`).join('')}
+            </div>
+        </div>`;
 
     /** A candidate's `probability`, or null where the answer has none (the unit step lists a number already chosen). */
     function probabilityOf(row) {
@@ -1110,7 +1528,7 @@
             `<span><em>${restName}</em> <b>${chance(rest)}</b></span>`,
         ].join('');
         return `<div class="cad-prob-summary">
-            <div class="cad-prob-head"><b>${icon('fa-solid fa-chart-simple')} Probability</b><div class="cad-prob-figures">${figures}</div></div>
+            <div class="cad-prob-head"><b>${icon('fa-solid fa-chart-simple')} How sure <code class="cad-tech">probability</code></b><div class="cad-prob-figures">${figures}</div></div>
             <div class="cad-prob-stack" role="img" aria-label="${esc(`Candidates ${chance(sum)}, ${restName.toLowerCase()} ${chance(rest)}`)}">${segments}<i class="cad-prob-rest" style="width:${(rest * 100).toFixed(3)}%" title="${esc(restName)}: ${chance(rest)}"></i></div>
             <p class="cad-prob-note">How likely each candidate is the property asked for, from 0 to 1. A ranking with a scale, not a percentage of times right: put a threshold on the first, or on its gap to the second, and ask your user below it. ${docLink('finding-a-property#how-sure-each-candidate-is', 'How sure each candidate is')}</p>
         </div>`;
@@ -1121,17 +1539,22 @@
         if (list.pending) return `<div class="cad-card cad-candidates"><p class="cad-muted">${icon('fa-solid fa-circle-notch fa-spin')} Searching…</p></div>`;
         const entry = list.entry;
         if (!entry.ok) {
-            return `<div class="cad-card cad-candidates">${problem(entry, { title: isRouteMissing(entry) ? 'This step is not in the service yet' : list.source === 'units' ? 'The units could not be read' : 'The search was refused' })}${reportAction(entry, null, 'search')}</div>`;
+            return `<div class="cad-card cad-candidates">${problem(entry, { title: isRouteMissing(entry) ? 'This step is not in the service yet' : list.source === 'units' ? 'The properties at this number could not be read' : 'The search was refused' })}${reportAction(entry, null, 'search')}</div>`;
         }
         const data = entry.data || {};
         const rows = list.source === 'units' ? listOf(data.options) : listOf(data.candidates);
-        const match = list.source === 'units' ? null : MATCHES[data.match] || { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: data.match, text: '' };
+        const single = rows.length === 1 && !data.truncated;
+        const match = list.source === 'units' ? null
+            : data.match === 'building' && single ? { ...MATCHES.building, tone: 'is-ok', title: 'Found the building — it holds one property', text: 'The street and number matched, and the cadastre records one property there.' }
+            : data.match === 'building' && narrowedBy(list).length ? { ...MATCHES.building, text: 'The street and number matched; the floor, door or staircase sent fits none of its properties exactly: here are the closest, the most probable first. The questions below narrow them.' }
+            : data.match === 'none' && !isProduction() ? { ...MATCHES.none, text: `A sandbox application only finds its one invented building — ${SANDBOX.label}. An empty answer is an answer, not an error: your form lets the person type the data.` }
+            : MATCHES[data.match] || { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: data.match, text: '' };
         const head = match ? `<div class="cad-match ${match.tone}">
                 ${icon(match.icon)}
                 <div><b>${esc(match.title)}</b><p>${esc(match.text)}</p></div>
-                <code class="cad-match-code">match: ${esc(data.match)}</code>
-            </div>` : `<div class="cad-match is-info">${icon('fa-solid fa-door-open')}<div><b>The properties at this number${narrowedBy(list).length ? ' with the parts picked' : ''}</b><p>The same candidates a search of the building answers, in the same order: dwellings first. Narrow them by what is still to choose, or pick yours.</p></div></div>`;
-        const count = `<div class="cad-meta"><span class="cad-count">${rows.length} of ${data.total ?? rows.length}</span>${data.truncated ? '<span class="rk-tag is-warn" title="limit cut the list: ask for the unit, or raise limit">truncated</span>' : ''}${requestIdChip(entry, { quiet: true })}</div>`;
+                <code class="cad-match-code cad-tech">match: ${esc(data.match)}</code>
+            </div>` : `<div class="cad-match is-info">${icon('fa-solid fa-door-open')}<div><b>The properties at this number${narrowedBy(list).length ? ', narrowed' : ''}</b><p>Every one is a property the cadastre records: homes first. Say the staircase, floor or door in the form to narrow them, or pick yours here.</p></div></div>`;
+        const count = `<div class="cad-meta"><span class="cad-count">${rows.length} of ${data.total ?? rows.length}</span>${data.truncated ? '<span class="rk-tag is-warn" title="There are more than the limit lets through: say the floor or the door, or raise the limit">more than shown</span>' : ''}<span class="cad-tech">${requestIdChip(entry, { quiet: true })}</span></div>`;
         const chosen = answer.property?.candidate?.cadastral_reference;
         const items = rows.map((row, i) => {
             const use = useOf(row.main_use);
@@ -1145,39 +1568,44 @@
                     <span class="cad-candidate-sub">${[esc(use.label), unitOf(row.address), metres(row.surface) + (row.surface?.kind ? ` ${esc(row.surface.kind)}` : '')].filter(Boolean).join('<i class="rk-dot"></i>')}</span>
                 </span>
                 ${prob}
-                <span class="cad-candidate-ref"><code>${esc(row.cadastral_reference)}</code><small>${esc(row.cadastre)}${row.data_as_of ? ` · ${R.day(row.data_as_of)}` : ''}</small></span>
+                <span class="cad-candidate-ref"><code>${esc(row.cadastral_reference)}</code><small class="cad-tech">${esc(row.cadastre)}${row.data_as_of ? ` · ${R.day(row.data_as_of)}` : ''}</small></span>
                 <span class="cad-candidate-go">${icon('fa-solid fa-chevron-right')}</span>
             </button>`;
         }).join('');
         const empty = !rows.length ? `<p class="cad-muted cad-candidates-none">No candidates.</p>` : '';
         const fromSearch = list.source === 'search' && rows.length
-            ? `<p class="cad-hint-line">${icon('fa-solid fa-circle-info')} Picking one reads it with <code>from_search</code> = this search's x-request-id${state.exposesRequestId === false ? ' — not readable here, so it goes without it' : ''}: what teaches the service which candidates people choose.</p>` : '';
+            ? `<p class="cad-hint-line cad-tech">${icon('fa-solid fa-circle-info')} Picking one reads it with <code>from_search</code> = this search's x-request-id${state.exposesRequestId === false ? ' — not readable here, so it goes without it' : ''}: what teaches the service which candidates people choose.</p>` : '';
         return `<div class="cad-card cad-candidates">
-            <div class="cad-card-head"><div><span class="cad-eyebrow">${icon('fa-solid fa-list')} ${list.source === 'units' ? 'Units' : 'Candidates'}</span></div>
-            <div class="cad-card-head-actions">${entryActions(entry, list.source === 'search')}</div></div>
+            <div class="cad-card-head"><div><span class="cad-eyebrow">${icon('fa-solid fa-list')} ${rows.length === 1 ? 'The property found' : rows.length ? 'Pick the property' : 'No property found'}</span></div>
+            <div class="cad-card-head-actions">${labelsSwitch()}${took(entry)}<span class="cad-actions">${entryActions(entry, list.source === 'search')}</span></div></div>
             ${head}${count}${sources(data.sources)}
-            ${probabilityBlock(data, rows)}
-            ${choicesBlock(list, data)}
+            ${data.match === 'reference' && single ? '' : probabilityBlock(data, rows)}
+            ${list.source === 'units' ? '' : choicesBlock(list, data)}
             <div class="cad-candidate-list">${items}${empty}</div>
             ${fromSearch}
         </div>`;
     }
 
     async function choose(i) {
-        const answer = state.answers[state.mode];
+        const mode = state.mode;
+        const answer = state.answers[mode];
         const list = answer.list;
         if (!list || !list.entry || !list.entry.ok) return;
         const rows = list.source === 'units' ? listOf(list.entry.data?.options) : listOf(list.entry.data?.candidates);
         const candidate = rows[i];
         if (!candidate) return;
+        // a read in flight answers the click: a second one (a double-click) asks nothing more
+        if (answer.property?.pending) return;
         answer.property = { candidate, pending: true };
         renderAnswer();
         document.getElementById('cad-property')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         const query = {};
         if (list.source === 'search' && list.entry.requestId) query.from_search = list.entry.requestId;
         const entry = await call('GET', `/properties/${encodeURIComponent(candidate.cadastre)}/${encodeURIComponent(candidate.cadastral_reference)}`, { query, kind: 'read', label: 'Read the property' });
-        if (state.answers[state.mode] !== answer || answer.property?.candidate !== candidate) return;
+        // another pick, or another application, won; a change of tab did not
+        if (state.answers[mode] !== answer || answer.property?.candidate !== candidate) return;
         answer.property = { candidate, entry };
+        if (state.mode !== mode) return; // drawn when its tab is back in front
         renderAnswer();
         document.getElementById('cad-property')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1186,7 +1614,9 @@
         const chosen = answer.property;
         if (!chosen) {
             const list = answer.list;
-            if (list && list.entry && list.entry.ok) return `<div class="cad-pick-hint">${icon('fa-solid fa-hand-pointer')} Pick a candidate to read the property.</div>`;
+            if (list && list.entry && list.entry.ok && (list.source === 'units' ? listOf(list.entry.data?.options) : listOf(list.entry.data?.candidates)).length) {
+                return `<div class="cad-pick-hint">${icon('fa-solid fa-hand-pointer')} Pick one to read everything about it.</div>`;
+            }
             return '';
         }
         if (chosen.pending) return `<div class="cad-card cad-property"><p class="cad-muted">${icon('fa-solid fa-circle-notch fa-spin')} Reading ${esc(chosen.candidate.cadastral_reference)}…</p></div>`;
@@ -1201,14 +1631,16 @@
         const pieces = listOf(p.pieces);
         const building = p.building || null;
         const source = p.source || null;
+        // the province by its name, when a list on hand has it: the answer carries its code
+        const province = [...listOf(state.regions), ...quickRegions()].find(option => option.region_code === address.region_code)?.name;
         const pieceRows = pieces.map(piece => {
             const pieceUse = useOf(piece.use);
             return `<tr>
                 <td><code>${esc(piece.piece_id)}</code></td>
-                <td><span class="cad-piece-use">${icon(pieceUse.icon)} ${esc(pieceUse.label)}</span><small title="The use as the cadastre coded it">source: <code>${esc(piece.source_use)}</code></small></td>
+                <td><span class="cad-piece-use">${icon(pieceUse.icon)} ${esc(pieceUse.label)}</span><small class="cad-tech" title="The use as the cadastre coded it">source: <code>${esc(piece.source_use)}</code></small></td>
                 <td>${unitOf(piece) || '<span class="cad-muted">—</span>'}</td>
                 <td class="is-num">${metres(piece.surface)}<small>${esc(piece.surface?.kind || '')}${piece.surface?.common_areas_included === true ? ' · with common areas' : piece.surface?.common_areas_included === false ? ' · without common areas' : ''}</small></td>
-                <td class="is-num">${piece.year_built ? `${piece.year_built}<small title="${esc(YEAR_SCOPES[piece.year_scope] || '')}">${esc(piece.year_scope || '')}</small>` : '<span class="cad-muted">—</span>'}</td>
+                <td class="is-num">${piece.year_built ? `${piece.year_built}<small title="${esc(piece.year_scope ? `year_scope: ${piece.year_scope}` : '')}">${esc(YEAR_SCOPES[piece.year_scope] || piece.year_scope || '')}</small>` : '<span class="cad-muted">—</span>'}</td>
             </tr>`;
         }).join('');
         const buildingFacts = building ? [
@@ -1221,8 +1653,8 @@
         ].filter(([, value]) => value !== null && value !== undefined).map(([label, value]) => R.field(label, esc(value))).join('') : '';
         return `<article class="cad-card cad-property">
             <div class="cad-card-head">
-                <div><span class="cad-eyebrow">${icon('fa-solid fa-house-circle-check')} The property</span></div>
-                <div class="cad-card-head-actions">${entryActions(entry, true)}</div>
+                <div><span class="cad-eyebrow">${icon('fa-solid fa-house-circle-check')} Read from the cadastre — what your form gets</span></div>
+                <div class="cad-card-head-actions">${took(entry)}<span class="cad-actions">${entryActions(entry, true)}</span></div>
             </div>
             <div class="cad-property-head">
                 <div class="cad-property-icon">${icon(use.icon)}</div>
@@ -1231,14 +1663,14 @@
                     <div class="cad-tags">
                         ${flag(p.market)}
                         <span class="rk-tag">${esc(use.label)}</span>
-                        <span class="rk-tag is-quiet">${esc(p.cadastre)}</span>
+                        <span class="rk-tag is-quiet cad-tech">${esc(p.cadastre)}</span>
                         <span class="cad-ref"><span>Cadastral reference</span><code>${esc(p.cadastral_reference)}</code><button type="button" class="cad-copy" data-copy="${esc(p.cadastral_reference)}" aria-label="Copy the cadastral reference">${icon('fa-regular fa-copy')}</button></span>
                     </div>
                 </div>
             </div>
             <div class="cad-figures">
-                <div class="cad-figure"><span>Surface</span><b>${metres(p.surface)}</b><small title="${esc(SURFACE_KINDS[p.surface?.kind] || '')}">${esc(p.surface?.kind || '—')}${p.surface?.common_areas_included === true ? ' · with common areas' : p.surface?.common_areas_included === false ? ' · without common areas' : ''}</small></div>
-                <div class="cad-figure"><span>Year built</span><b>${yearText}</b><small title="${esc(YEAR_SCOPES[p.year_scope] || '')}">${esc(p.year_scope || 'not dated')}</small></div>
+                <div class="cad-figure"><span>Surface</span><b>${metres(p.surface)}</b><small title="${esc(p.surface?.kind ? `surface.kind: ${p.surface.kind}` : '')}">${esc(SURFACE_KINDS[p.surface?.kind] || p.surface?.kind || '—')}${p.surface?.common_areas_included === true ? ' · with common areas' : p.surface?.common_areas_included === false ? ' · without common areas' : ''}</small></div>
+                <div class="cad-figure"><span>Year built</span><b>${yearText}</b><small title="${esc(p.year_scope ? `year_scope: ${p.year_scope}` : '')}">${esc(YEAR_SCOPES[p.year_scope] || p.year_scope || 'not dated')}</small></div>
                 <div class="cad-figure"><span>Main use</span><b>${esc(use.label)}</b><small>the use of its main piece</small></div>
                 <div class="cad-figure"><span>Pieces</span><b>${pieces.length}</b><small>${esc([...new Set(pieces.map(piece => useOf(piece.use).label.toLowerCase()))].join(', ') || '—')}</small></div>
             </div>
@@ -1250,8 +1682,8 @@
                         ${R.field('Number', esc(address.number || ''))}
                         ${unitFields(address)}
                         ${R.field('Postal code', esc(address.postal_code || ''))}
-                        ${R.field('Municipality', `${esc(address.municipality_name || '')} <code class="cad-code">${esc(address.municipality_code || '')}</code>`)}
-                        ${R.field('Region', `<code class="cad-code">${esc(address.region_code || '')}</code>`)}
+                        ${R.field('Town or city', `${esc(address.municipality_name || '')} <code class="cad-code cad-tech">${esc(address.municipality_code || '')}</code>`)}
+                        ${R.field('Province', province ? `${esc(province)} <code class="cad-code cad-tech">${esc(address.region_code || '')}</code>` : `<code class="cad-code">${esc(address.region_code || '')}</code>`)}
                     </div>
                 </section>
                 ${building ? `<section><h3>${icon('fa-solid fa-building')} Building</h3><div class="rk-fields">${buildingFacts}</div></section>` : ''}
@@ -1259,7 +1691,7 @@
             <section class="cad-pieces">
                 <h3>${icon('fa-solid fa-puzzle-piece')} Pieces <small>the dwelling, and what belongs to it</small></h3>
                 <div class="cad-table-wrap"><table class="cad-table"><thead><tr><th>Piece</th><th>Use</th><th>Where</th><th class="is-num">Surface</th><th class="is-num">Year</th></tr></thead><tbody>${pieceRows || '<tr><td colspan="5" class="cad-muted">The cadastre lists no pieces.</td></tr>'}</tbody></table></div>
-                <p class="cad-hint-line">${icon('fa-solid fa-ruler-combined')} Never compare two surfaces without their kind, nor a year without what it dates. ${docLink('the-property#how-to-read-a-surface', 'How to read a surface')}</p>
+                <p class="cad-hint-line is-stacking">${icon('fa-solid fa-ruler-combined')}<span>Never compare two surfaces without their kind, nor a year without what it dates.</span>${docLink('the-property#how-to-read-a-surface', 'How to read a surface')}</p>
             </section>
             ${source ? `<footer class="cad-source">
                 <div class="cad-source-mark">${icon('fa-solid fa-scale-balanced')}</div>
@@ -1297,7 +1729,12 @@
         return `<div class="cad-report-line">${icon('fa-solid fa-flag')}<p>${text}</p><button type="button" class="cad-btn is-small is-quiet" data-entry-report="${entry.n}"${candidate ? ` data-reference="${esc(candidate.cadastral_reference)}"` : ''}>Report on this answer</button></div>`;
     }
 
-    const entryByN = (n) => state.log.find(entry => entry.n === Number(n));
+    /** An answer by its number: in the log, or — once the log was cleared or has dropped it — among the answers on screen. */
+    function entryByN(n) {
+        const wanted = Number(n);
+        const onScreen = Object.values(state.answers).flatMap(answer => [answer.list?.entry, answer.property?.entry]);
+        return [...state.log, ...onScreen, state.coverage].find(entry => entry && entry.n === wanted);
+    }
 
     // ---------------------------------------------------------------- the requests, shown with the secret replaced
 
@@ -1379,6 +1816,9 @@
 
     function renderLog() {
         const box = $('#cad-log');
+        const foot = $('#cad-calls-foot');
+        const made = sequence - cleared;
+        if (foot) foot.innerHTML = made ? `${icon('fa-solid fa-right-left')} <span><b>${made} ${made === 1 ? 'call' : 'calls'}</b> to the API so far.</span> <a class="cad-inline-link" href="#cad-log">See each one</a>` : '';
         if (!hasApplication()) { box.innerHTML = ''; box.classList.add('hidden'); return; }
         box.classList.remove('hidden');
         const rows = state.log.map(entry => `<li class="cad-log-row">
@@ -1391,11 +1831,11 @@
             <span class="cad-log-actions">${entry.pending ? '' : entryActions(entry, true)}</span>
         </li>`).join('');
         box.innerHTML = `<div class="cad-card-head">
-                <div><span class="cad-eyebrow">${icon('fa-solid fa-list-check')} Answers</span><h2>Every answer of this visit</h2>
-                <p class="cad-card-sub">Each one is named by its <code>x-request-id</code> — a list, a property, an empty search and an error alike. It is what links a read to the search it came from.</p></div>
+                <div><span class="cad-eyebrow">${icon('fa-solid fa-list-check')} Calls</span><h2>Every call this page has made</h2>
+                <p class="cad-card-sub">Each click and each pause in typing above was one of these: the request as cURL, the answer as JSON, how long it took. Each one counts as usage of the application, which is why a list waits for a pause instead of asking on every letter. Every answer is named by its <code>x-request-id</code> — a list, a property, an empty search and a refusal alike; it is what links a read to the search it came from.</p></div>
                 <div class="cad-card-head-actions">${docLink('authentication#every-answer-carries', 'Every answer carries')}${state.log.length ? `<button type="button" class="cad-btn is-small is-quiet" data-log-clear>${icon('fa-solid fa-broom')} Clear</button>` : ''}</div>
             </div>
-            ${rows ? `<ol class="cad-log-list">${rows}</ol>` : '<p class="cad-muted">No answers yet.</p>'}`;
+            ${rows ? `<ol class="cad-log-list">${rows}</ol>` : '<p class="cad-muted">No calls yet.</p>'}`;
     }
 
     // ---------------------------------------------------------------- reports
@@ -1602,15 +2042,34 @@
         if (data.copy !== undefined) { copy(data.copy, target); return; }
         if (target.classList.contains('cad-mode')) { setMode(data.mode); return; }
         if (data.exampleAddress !== undefined) {
-            fillAddress(addressExamples()[Number(data.exampleAddress)].fields);
+            const example = addressExamples()[Number(data.exampleAddress)];
+            if (!example) return;
+            setMode('address');
+            fillAddress(example.fields);
+            revealWorkbench();
             search('address', addressBody($('#cad-panel-address')));
             return;
         }
         if (data.exampleReference !== undefined) {
-            fillReference(referenceExamples()[Number(data.exampleReference)].fields);
+            const example = referenceExamples()[Number(data.exampleReference)];
+            if (!example) return;
+            setMode('reference');
+            fillReference(example.fields);
+            revealWorkbench();
             search('reference', referenceBody($('#cad-panel-reference')));
             return;
         }
+        if (data.examplesSet) { setExamples(data.examplesSet); return; }
+        if (data.goMode) { setMode(data.goMode); revealWorkbench(); return; }
+        if (data.walk !== undefined) { walk(); return; }
+        if (data.regionsAll !== undefined) {
+            walking += 1;
+            // asked for once: the address form's list may already hold it
+            if (state.regionsEntry && state.steps) { state.steps.answers.regions = state.regionsEntry; state.steps.regionsProblem = null; renderSteps(); focusStep(); }
+            else loadStep('regions');
+            return;
+        }
+        if (data.askAnyway !== undefined) { state.steps.askAnyway = true; renderSteps(); focusStep(); return; }
         if (data.showRequest) {
             const request = formRequest(data.showRequest);
             if (request) showRequest(request, data.showRequest === 'address' ? 'Search by address' : 'Search by reference');
@@ -1635,10 +2094,9 @@
         }
         if (data.correctionAdd !== undefined) { readFeedbackForm(); state.feedback.corrections.push({ field: 'surface', piece_id: '', stated_value: '' }); drawFeedback(); return; }
         if (data.correctionRemove !== undefined) { readFeedbackForm(); state.feedback.corrections.splice(Number(data.correctionRemove), 1); drawFeedback(); return; }
-        if (data.coverageToggle !== undefined) { state.coverageOpen = !state.coverageOpen; renderCoverage(); return; }
         if (data.coverageRefresh !== undefined || data.recheck !== undefined) { loadCoverage(); return; }
         if (data.hostReset !== undefined) { keepHost(''); afterHostChange(); return; }
-        if (data.logClear !== undefined) { state.log = []; renderLog(); return; }
+        if (data.logClear !== undefined) { state.log = []; cleared = sequence; renderLog(); return; }
         if (data.reportFollow !== undefined) { const report = state.reports[Number(data.reportFollow)]; if (report) follow(report.feedback_id, Number(data.reportFollow)); return; }
         if (data.pick) { pick(data.pick, Number(data.i)); return; }
         if (data.stepChange) { changeStep(data.stepChange); return; }
@@ -1656,7 +2114,6 @@
             s.postal = s.postalAsked;
             resetAfter('postal');
             renderSteps();
-            loadStep('street');
             focusStep();
         }
     }
@@ -1668,6 +2125,7 @@
         s.typed.postal = code;
         s.municipality = null;
         delete s.answers.postal;
+        s.pending.postal = (s.pending.postal || 0) + 1; // a list still on its way is not this code's
         if (!/^\d{5}$/.test(code)) {
             s.postalAsked = '';
             const box = document.querySelector('[data-step-options="postal"]');
@@ -1678,11 +2136,42 @@
         loadStep('postal');
     }
 
+    /** Another service answers from here on: what the last one said — its provinces, its lists — is dropped. */
     function afterHostChange() {
         state.coverage = null;
         state.exposesRequestId = null;
+        forgetAnswers();
         renderConnection();
+        renderSteps();
+        setMode(state.mode);
         loadCoverage();
+    }
+
+    function forgetAnswers() {
+        walking += 1;
+        state.answers = { address: { list: null, property: null }, reference: { list: null, property: null }, steps: { list: null, property: null } };
+        state.steps = null;
+        state.regions = null;
+        state.regionsEntry = null;
+        regionsAsked = null;
+    }
+
+    /** Which examples the page offers, said by the person while the showcase does not know: kept for the tab and this environment, and the province step follows it. */
+    function setExamples(set) {
+        walking += 1;
+        state.examplesSet = set === 'production' ? 'production' : 'sandbox';
+        sessionStorage.setItem(EXAMPLES_KEY, `${config()?.id || ''}|${state.examplesSet}`);
+        renderLead();
+        if (!state.regionsEntry) fillRegionList(quickRegions(), { partial: true });
+        if (state.steps) renderSteps();
+    }
+
+    /** The API details beside each answer, on or off: one class on the body, kept for the tab. */
+    function setDetails(on) {
+        state.details = !!on;
+        sessionStorage.setItem(DETAILS_KEY, state.details ? 'on' : 'off');
+        document.body.classList.toggle('cad-details', state.details);
+        $$('input[name="api_details"]').forEach(input => { input.checked = state.details; });
     }
 
     function wire() {
@@ -1712,35 +2201,23 @@
         });
         document.addEventListener('change', (event) => {
             const input = event.target;
-            if (input.name === 'municipality_by') {
-                toggleMunicipality();
-                // the region field offers the regions' names, once the service has said them
-                if (input.value === 'name' && !state.regions) {
-                    call('GET', '/addresses/regions', { query: { market: MARKET }, kind: 'step:regions', label: 'Region options' })
-                        .then(entry => { if (entry.ok) fillRegionList(listOf(entry.data?.options)); });
-                }
-            }
+            if (input.name === 'api_details') setDetails(input.checked);
+            // the address form's provinces: the whole list is asked for by its own option
+            if (input.id === 'cad-address-region' && input.value === ALL_REGIONS) { input.value = ''; ensureRegions(); }
             if (input.name === 'steps_start') {
+                walking += 1;
                 state.steps = freshSteps(input.value);
                 state.answers.steps = { list: null, property: null };
                 renderSteps();
                 renderAnswer();
-                if (input.value === 'region') loadStep('regions');
                 focusStep();
-            }
-            if (input.name === 'street_by') toggleMunicipality();
-            if (input.name === 'examples_set') {
-                state.examplesSet = input.value === 'production' ? 'production' : 'sandbox';
-                sessionStorage.setItem(EXAMPLES_KEY, state.examplesSet);
-                renderExamples();
-                if (state.steps) renderSteps();
             }
             if (input.name === 'steps_match') {
                 // the open step asks again with what is typed, the other way
-                state.stepsMatch = input.value === 'q' ? 'q' : 'starts_with';
+                state.stepsMatch = input.value === 'starts_with' ? 'starts_with' : 'q';
                 const open = state.steps && stepPlan().find(step => step.open);
                 renderSteps();
-                if (open && (open.key === 'municipality' || open.key === 'street')) loadStep(open.key);
+                if (open && MIN_LETTERS[open.key] && document.querySelector(`[data-step-input="${open.key}"]`) && canAsk(open.key)) loadStep(open.key);
             }
             if (input.name === 'request_format' && requestOnScreen) { requestOnScreen.format = input.value; drawRequest(); }
             if (input.dataset.choice) narrow(input.dataset.choice, input.value);
@@ -1751,6 +2228,16 @@
                 if (f.verdict === 'corrected' && !f.corrections.length) f.corrections.push({ field: 'surface', piece_id: '', stated_value: '' });
                 drawFeedback();
             }
+        });
+        // Enter in a name's field asks for its list at any length, without waiting for the pause
+        document.addEventListener('keydown', (event) => {
+            const key = event.key === 'Enter' && event.target.dataset ? event.target.dataset.stepInput : '';
+            if (!key || !MIN_LETTERS[key]) return;
+            event.preventDefault();
+            walking += 1;
+            clearTimeout(debounced[key]);
+            if (!(state.steps.typed[key] || '').trim() || asksTheSame(key)) return;
+            loadStep(key);
         });
         document.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape') return;
@@ -1771,14 +2258,17 @@
 
     function start() {
         environmentSignature = signatureOf();
+        state.examplesSet = keptExamples();
         document.body.classList.toggle('cad-no-app', !hasApplication());
+        setDetails(state.details);
         state.base = resolveHost();
         loadReports();
         fillCadastreSelect([]);
         renderExamples();
         renderConnection();
-        renderSandboxNote();
-        renderAnswer();
+        renderLead();
+        renderSteps();
+        setMode(state.mode);
         renderLog();
         renderReports();
         loadCoverage();
@@ -1791,15 +2281,25 @@
         setInterval(() => {
             const now = signatureOf();
             if (now === environmentSignature) return;
-            const sameApp = JSON.parse(now)[0] === JSON.parse(environmentSignature)[0];
+            const was = JSON.parse(environmentSignature);
+            const is = JSON.parse(now);
+            // the same application: the same entry, secret, host and — once it is known — application id; only what the showcase learnt about it changed
+            const sameApp = [0, 1, 2, 3].every(i => is[i] === was[i]) && (is[4] === was[4] || !was[4]);
             environmentSignature = now;
-            if (sameApp) { renderConnection(); renderSandboxNote(); return; }
-            state.answers = { address: { list: null, property: null }, reference: { list: null, property: null }, steps: { list: null, property: null } };
-            state.steps = null;
+            // the same application, now known to be sandbox or production: the examples and the provinces' order follow
+            if (sameApp) {
+                renderConnection();
+                renderLead();
+                if (!state.regionsEntry) fillRegionList(quickRegions(), { partial: true });
+                if (state.steps && !state.steps.region && state.steps.start === 'region') renderStepOptions('region');
+                return;
+            }
+            forgetAnswers();
             state.log = [];
+            cleared = sequence;
             start();
         }, 1500);
     });
 
-    window.InfoniteCadastre = { state, search, call };
+    window.InfoniteCadastre = { state, search, call, walk, setMode };
 })();

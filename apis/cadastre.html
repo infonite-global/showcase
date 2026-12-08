@@ -15,15 +15,24 @@
 <link href="../css/glass.css" rel="stylesheet">
 <link href="../css/results-kit.css?v=7" rel="stylesheet">
 <link href="../css/tailwind.css?v=1" rel="stylesheet"/>
-<link href="../css/cadastre.css?v=4" rel="stylesheet">
+<link href="../css/cadastre.css?v=5" rel="stylesheet">
 </head>
 <body class="bg-slate-50 min-h-screen">
 <!--
-  The Cadastre API, end to end: every way in to a property — an address already split into its
-  parts, a cadastral reference, the step-by-step narrowing — ends on ONE property, read and shown
-  with the citation its cadastre asks for. Every answer is listed with its x-request-id. Reports on
-  an answer are switched off (REPORTS in js/cadastre.js). The application secret is the environment's (js/config.js), typed by the
-  person and kept in this browser; it is never written into a page, a request shown or a link.
+  The Cadastre API, read from the most practical to the most technical:
+    1. what it does (static: the docs' own pitch) and where it answers today;
+    2. the three ways in to ONE property, ordered by who holds the address — a person at a form
+       (step by step, the default), someone holding a cadastral reference, a system holding an
+       address as data — beside the answer every one of them ends on;
+    3. where it answers, source by source;
+    4. under the hood: every call the page made, the answers an integration must expect, and the
+       connection.
+  One switch, «API details», shows beside each answer what an integration reads (endpoint,
+  parameter names, codes, ids): whatever is marked `cad-tech` is hidden while it is off; an
+  answer's JSON and cURL stay beside it either way. Reports on an answer are
+  switched off (REPORTS in js/cadastre.js). The application secret is the environment's
+  (js/config.js), typed by the person and kept in this browser; it is never written into a page, a
+  request shown or a link.
 -->
 <div class="flex flex-col min-h-screen w-full">
 <div class="w-full sticky top-0 z-[40] border-b border-black/5 bg-white/80 backdrop-blur-md" id="flow-head">
@@ -35,177 +44,206 @@
       <div class="cad-titlebar-icon"><i class="fa-solid fa-map-location-dot"></i></div>
       <div class="cad-titlebar-text">
         <h1>Cadastre API</h1>
-        <p>Any Spanish property, by its address or its cadastral reference — down to the one your user picks, read in one shape.</p>
+        <p>Your user types an address and picks their home. Your form gets its surface, year built and use — from the official cadastre.</p>
       </div>
     </div>
     <div class="cad-titlebar-actions">
-      <a class="cad-btn is-quiet" href="https://infonite.dev/cadastre/overview" target="_blank" rel="noopener"><i class="fa-solid fa-book-open"></i> Docs <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
+      <a class="cad-status-chip is-idle" id="cad-status-chip" href="#cad-connection" hidden></a>
+      <label class="cad-switch" title="Shows, beside each answer, what an integration reads: the endpoint, the parameter names, the codes, the request id and how long it took. The JSON and the cURL are beside each answer either way.">
+        <input type="checkbox" name="api_details" aria-label="API details"><i></i><span>API<b> details</b></span>
+      </label>
+      <a class="cad-btn is-quiet" href="https://infonite.dev/cadastre/overview" target="_blank" rel="noopener" aria-label="Docs" title="The Cadastre API in the documentation"><i class="fa-solid fa-book-open"></i> <span>Docs</span> <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
     </div>
   </div>
 </div>
 
 <main class="cad-page">
 
-  <!-- The environment: which application asks, and which Cadastre API answers it -->
-  <section class="cad-card cad-connection" id="cad-connection" aria-live="polite"></section>
+  <!-- 1. What it does: the pitch, in the docs' own words. Static: it reads the same with no application chosen. -->
+  <section class="cad-pitch" aria-labelledby="cad-pitch-title">
+    <div class="cad-pitch-head">
+      <span class="cad-eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> What it does</span>
+      <h2 id="cad-pitch-title">An address goes in. A filled-in form comes out.</h2>
+      <p>Built for pre-filling: your user types an address in your form, picks their home from a short list, and finds its surface and construction year already filled in.</p>
+    </div>
+    <ul class="cad-pitch-facts">
+      <li><i class="fa-solid fa-file-signature"></i><div><b>Use it for</b><p>A mortgage application, an insurance quote, a valuation request.</p></div></li>
+      <li><i class="fa-solid fa-ruler-combined"></i><div><b>You get</b><p>Surface, year built and use; every piece of the property — the home, its garage, its storage room — and the building around it.</p></div></li>
+      <li><i class="fa-solid fa-landmark"></i><div><b>Read from</b><p>The official cadastres, answered from our own copy: fast enough for a form, and every answer names its source.</p></div></li>
+      <li><i class="fa-solid fa-user-shield"></i><div><b>Not in the answer</b><p>Who owns a property, or what it is worth: no cadastre publishes either. It answers about a property, not a person — nobody signs in.</p></div></li>
+    </ul>
+  </section>
 
-  <!-- The coverage: every cadastre of the contract, answered or not -->
-  <section class="cad-card cad-coverage" id="cad-coverage"></section>
+  <!-- What answers this page — the sandbox's invented building, or the real cadastres live today — in one line -->
+  <section class="cad-lead" id="cad-lead" aria-live="polite"></section>
+
+  <!-- 2. The ways in, from the one a person uses to the one a system uses -->
+  <section class="cad-try" aria-labelledby="cad-ask-title">
+    <div class="cad-try-head">
+      <span class="cad-eyebrow"><i class="fa-solid fa-magnifying-glass-location"></i> Try it</span>
+      <h2 id="cad-ask-title">Find a property</h2>
+      <p>Three ways in, from the one a person uses to the one a system uses. They all end on the same answer.</p>
+    </div>
+    <div class="cad-modes" role="tablist" aria-label="How to find the property">
+      <button type="button" role="tab" class="cad-mode" data-mode="steps" aria-selected="true">
+        <span class="cad-mode-top"><i class="fa-solid fa-list-ol"></i><b>Step by step</b><em>Start here</em></span>
+        <span class="cad-mode-text">A person fills in your form: every field suggests only what the cadastre really has.</span>
+        <code class="cad-tech">GET /addresses/… → GET /properties/…</code>
+      </button>
+      <button type="button" role="tab" class="cad-mode" data-mode="reference" aria-selected="false">
+        <span class="cad-mode-top"><i class="fa-solid fa-barcode"></i><b>Cadastral reference</b></span>
+        <span class="cad-mode-text">Someone holds it, copied from a tax receipt or a deed.</span>
+        <code class="cad-tech">POST /properties/search → GET /properties/…</code>
+      </button>
+      <button type="button" role="tab" class="cad-mode" data-mode="address" aria-selected="false">
+        <span class="cad-mode-top"><i class="fa-solid fa-database"></i><b>Address on file</b><em class="is-quiet">For systems</em></span>
+        <span class="cad-mode-text">A record you already hold, matched however it is written.</span>
+        <code class="cad-tech">POST /properties/search → GET /properties/…</code>
+      </button>
+    </div>
+  </section>
 
   <div class="cad-workbench">
 
-    <!-- The ways in -->
-    <section class="cad-ask" aria-labelledby="cad-ask-title">
-      <div class="cad-section-head">
-        <span class="cad-eyebrow" id="cad-ask-title"><i class="fa-solid fa-magnifying-glass-location"></i> Find a property</span>
-        <div class="cad-head-controls">
-          <!-- Which examples: the API never says an application's environment, so the person picks them (sandbox or real public buildings). -->
-          <div class="cad-lang" title="Which examples to offer: the sandbox's invented building, or real public buildings for a production application. The Cadastre API answers each application as it is.">
-            <span>Examples</span>
-            <div class="cad-segment is-small" role="radiogroup" aria-label="Which examples to offer">
-              <label><input type="radio" name="examples_set" value="sandbox" checked><span>Sandbox</span></label>
-              <label><input type="radio" name="examples_set" value="production"><span>Real</span></label>
-            </div>
-          </div>
-          <!-- Accept-Language: the language the unit labels come in (English or Spanish; English otherwise). Values never change. -->
-          <div class="cad-lang" title="Accept-Language — the language a unit's labels come in. Its values never change.">
-            <span>Labels</span>
-            <div class="cad-segment is-small" role="radiogroup" aria-label="The language of the labels (Accept-Language)">
-              <label><input type="radio" name="labels_language" value="en" checked><span>EN</span></label>
-              <label><input type="radio" name="labels_language" value="es"><span>ES</span></label>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="cad-modes" role="tablist" aria-label="How to find the property">
-        <button type="button" role="tab" class="cad-mode" data-mode="address" aria-selected="true">
-          <i class="fa-solid fa-rectangle-list"></i><span><b>Address form</b><small>Already split into its parts</small></span>
-        </button>
-        <button type="button" role="tab" class="cad-mode" data-mode="reference" aria-selected="false">
-          <i class="fa-solid fa-barcode"></i><span><b>Cadastral reference</b><small>As your user typed it</small></span>
-        </button>
-        <button type="button" role="tab" class="cad-mode" data-mode="steps" aria-selected="false">
-          <i class="fa-solid fa-list-ol"></i><span><b>Step by step</b><small>Every option a real one</small></span>
-        </button>
-      </div>
-
-      <div class="cad-sandbox-note" id="cad-sandbox-note"></div>
-
-      <!-- 1. The normalised address -->
-      <form class="cad-panel" id="cad-panel-address" data-panel="address" novalidate>
+    <section class="cad-ask" aria-label="The way in chosen">
+      <!-- 1. Step by step: a person at a form -->
+      <div class="cad-panel" id="cad-panel-steps" data-panel="steps">
         <div class="cad-panel-intro">
-          <p><b>An address already split into its parts</b>, as a form or an address normaliser gives it. Say where to look — the municipality's INE code, the region (in Spain, the province) with its name, or the postal code alone — and name the street however it is written, or by the <code>street_id</code> the step by step gave.</p>
-          <a class="cad-doc-link" href="https://infonite.dev/cadastre/finding-a-property#by-address" target="_blank" rel="noopener"><i class="fa-solid fa-book-open"></i> By address <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
-        </div>
-        <div class="cad-examples" id="cad-address-examples"></div>
-
-        <fieldset class="cad-fieldset">
-          <legend>Where to look</legend>
-          <div class="cad-segment" role="radiogroup" aria-label="How to say where to look">
-            <label><input type="radio" name="municipality_by" value="code" checked><span>INE code</span></label>
-            <label><input type="radio" name="municipality_by" value="name"><span>Region + name</span></label>
-            <label><input type="radio" name="municipality_by" value="postal"><span>Postal code alone</span></label>
-          </div>
-          <div class="cad-grid" data-municipality="code">
-            <label class="cad-field"><span>Municipality code <em>5 digits</em></span><input name="municipality_code" inputmode="numeric" maxlength="5" placeholder="20069" autocomplete="off"></label>
-          </div>
-          <div class="cad-grid hidden" data-municipality="name">
-            <label class="cad-field"><span>Region code <em>the province: 2 digits</em></span><input name="region_code" inputmode="numeric" maxlength="2" placeholder="20" list="cad-regions" autocomplete="off"></label>
-            <label class="cad-field"><span>Municipality name <em>either language</em></span><input name="municipality_name" placeholder="San Sebastián" autocomplete="off"></label>
-          </div>
-          <div class="cad-grid">
-            <label class="cad-field is-wide"><span>Postal code <em data-postal-note>beside the municipality: tells apart two streets of one name</em></span><input name="postal_code" inputmode="numeric" maxlength="5" placeholder="20001" autocomplete="off"></label>
-          </div>
-        </fieldset>
-
-        <fieldset class="cad-fieldset">
-          <legend>Street</legend>
-          <div class="cad-segment" role="radiogroup" aria-label="How the street is named">
-            <label><input type="radio" name="street_by" value="name" checked><span>Its name, as written</span></label>
-            <label><input type="radio" name="street_by" value="id"><span>street_id</span></label>
-          </div>
-          <div class="cad-grid" data-street="name">
-            <label class="cad-field"><span>Type <em>optional</em></span><input name="street_type" placeholder="Calle, Kalea, C/…" autocomplete="off"></label>
-            <label class="cad-field"><span>Name <em>either language, a letter wrong</em></span><input name="street_name" placeholder="Adibide" autocomplete="off"></label>
-          </div>
-          <div class="cad-grid hidden" data-street="id">
-            <label class="cad-field is-wide"><span>street_id <em>as a street option of the step by step gave it — the municipality comes with it</em></span><input name="street_id" class="is-mono" placeholder="es-gipuzkoa.20069.99999" autocomplete="off" spellcheck="false"></label>
-          </div>
-          <div class="cad-grid">
-            <label class="cad-field"><span>Number <em>none: S/N</em></span><input name="number" placeholder="7, 7B, S/N" autocomplete="off"></label>
-          </div>
-        </fieldset>
-
-        <fieldset class="cad-fieldset">
-          <legend>Unit <em>narrows a building — as typed, or a value its choices offered</em></legend>
-          <div class="cad-grid is-unit">
-            <label class="cad-field"><span>Block</span><input name="block" autocomplete="off"></label>
-            <label class="cad-field"><span>Entrance <em>portal</em></span><input name="entrance" autocomplete="off"></label>
-            <label class="cad-field"><span>Staircase</span><input name="staircase" placeholder="1, 2" autocomplete="off"></label>
-            <label class="cad-field"><span>Floor</span><input name="floor" placeholder="1, 1º, bajo, -1, ático" autocomplete="off"></label>
-            <label class="cad-field"><span>Door</span><input name="door" placeholder="A, 2, izq, left" autocomplete="off"></label>
-          </div>
-        </fieldset>
-
-        <div class="cad-submit-row">
-          <label class="cad-field is-limit"><span>Limit</span><input name="limit" type="number" min="1" max="200" placeholder="50"></label>
-          <button type="button" class="cad-btn is-quiet" data-show-request="address" title="See the request this form sends"><i class="fa-solid fa-code"></i></button>
-          <button type="submit" class="cad-btn is-primary"><i class="fa-solid fa-magnifying-glass"></i> Search</button>
-        </div>
-      </form>
-
-      <!-- 2. The cadastral reference -->
-      <form class="cad-panel hidden" id="cad-panel-reference" data-panel="reference" novalidate>
-        <div class="cad-panel-intro">
-          <p><b>A reference in its own cadastre's format</b>, as your user typed it: spaces, dots and dashes are ignored. Without a cadastre, every cadastre of the market is searched.</p>
-          <a class="cad-doc-link" href="https://infonite.dev/cadastre/finding-a-property#by-reference" target="_blank" rel="noopener"><i class="fa-solid fa-book-open"></i> By reference <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
-        </div>
-        <div class="cad-examples" id="cad-reference-examples"></div>
-        <div class="cad-grid">
-          <label class="cad-field is-wide"><span>Cadastral reference</span><input name="cadastral_reference" class="is-mono" placeholder="0699999901A" autocomplete="off" spellcheck="false"></label>
-          <label class="cad-field is-wide"><span>Cadastre <em>optional</em></span><select name="cadastre" id="cad-reference-cadastre"><option value="">Every cadastre of the market</option></select></label>
-        </div>
-        <div class="cad-submit-row">
-          <label class="cad-field is-limit"><span>Limit</span><input name="limit" type="number" min="1" max="200" placeholder="50"></label>
-          <button type="button" class="cad-btn is-quiet" data-show-request="reference" title="See the request this form sends"><i class="fa-solid fa-code"></i></button>
-          <button type="submit" class="cad-btn is-primary"><i class="fa-solid fa-magnifying-glass"></i> Search</button>
-        </div>
-      </form>
-
-      <!-- 3. The step-by-step narrowing -->
-      <div class="cad-panel hidden" id="cad-panel-steps" data-panel="steps">
-        <div class="cad-panel-intro">
-          <p><b>Narrowing, one level at a time.</b> Each answer is a list read from the cadastre, so the path always ends on a real property — never on "address not found". Type to narrow a long list: from the start of any word (<code>starts_with</code>), or however it is written — a letter wrong, the other language, the street's type anywhere (<code>q</code>, best first, with its score).</p>
+          <span class="cad-eyebrow"><i class="fa-solid fa-pen-to-square"></i> Your form — the address</span>
+          <p><b>For a form a person fills in.</b> Each field offers only what the cadastre really has, so the path always ends on a real property — never on “address not found”. A name is found however it is typed: a letter wrong, or its name in the other language.</p>
           <a class="cad-doc-link" href="https://infonite.dev/cadastre/finding-a-property" target="_blank" rel="noopener"><i class="fa-solid fa-book-open"></i> Finding a property <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
         </div>
-        <div class="cad-segment is-start" role="radiogroup" aria-label="Where the narrowing starts">
-          <label><input type="radio" name="steps_start" value="region" checked><span><i class="fa-solid fa-map"></i> From the region</span></label>
-          <label><input type="radio" name="steps_start" value="postal"><span><i class="fa-solid fa-envelope"></i> From the postal code</span></label>
+        <div class="cad-steps-top">
+          <div class="cad-walk">
+            <button type="button" class="cad-btn is-small" data-walk><i class="fa-solid fa-play"></i> Show me an example</button>
+            <small id="cad-walk-note"></small>
+          </div>
+          <div class="cad-segment is-start" role="radiogroup" aria-label="Where the address starts">
+            <label><input type="radio" name="steps_start" value="region" checked><span><i class="fa-solid fa-map"></i> From the province</span></label>
+            <label><input type="radio" name="steps_start" value="postal"><span><i class="fa-solid fa-envelope"></i> From the postal code</span></label>
+          </div>
         </div>
-        <div class="cad-steps-match" title="How what is typed narrows the municipalities and the streets">
-          <span>What is typed</span>
+        <!-- How what is typed narrows the municipalities and the streets: a parameter of the API, so with its details -->
+        <div class="cad-steps-match cad-tech" title="How what is typed narrows the municipalities and the streets">
+          <span>What is typed goes as</span>
           <div class="cad-segment is-small" role="radiogroup" aria-label="How what is typed narrows a list">
-            <label><input type="radio" name="steps_match" value="starts_with" checked><span>starts_with</span></label>
-            <label><input type="radio" name="steps_match" value="q"><span>q — however written</span></label>
+            <label><input type="radio" name="steps_match" value="q" checked><span>q — however written</span></label>
+            <label><input type="radio" name="steps_match" value="starts_with"><span>starts_with — the start of a word</span></label>
           </div>
         </div>
         <ol class="cad-steps" id="cad-steps"></ol>
       </div>
+
+      <!-- 2. The cadastral reference: someone holding it -->
+      <form class="cad-panel hidden" id="cad-panel-reference" data-panel="reference" novalidate>
+        <div class="cad-panel-intro">
+          <span class="cad-eyebrow"><i class="fa-solid fa-barcode"></i> What you hold — a reference</span>
+          <p><b>For someone holding the reference</b> — copied from a tax receipt, a deed or a document your customer uploaded. One search turns it into the property behind it. Type it as it is on the paper: spaces, dots and dashes are ignored.</p>
+          <a class="cad-doc-link" href="https://infonite.dev/cadastre/finding-a-property#by-reference" target="_blank" rel="noopener"><i class="fa-solid fa-book-open"></i> By reference <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
+        </div>
+        <div class="cad-examples" id="cad-reference-examples"></div>
+        <div class="cad-grid">
+          <label class="cad-field is-wide"><span>Cadastral reference <code class="cad-tech">cadastral_reference</code></span><input name="cadastral_reference" class="is-mono" placeholder="0699999901A" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <details class="cad-more" id="cad-reference-more">
+          <summary>More fields <small>the cadastre that keeps it, how many to return</small></summary>
+          <div class="cad-grid">
+            <label class="cad-field"><span>Cadastre <em>if you know it</em> <code class="cad-tech">cadastre</code></span><select name="cadastre" id="cad-reference-cadastre"><option value="">Every cadastre of the market</option></select></label>
+            <label class="cad-field"><span>Limit <em>50 by default</em> <code class="cad-tech">limit</code></span><input name="limit" type="number" min="1" max="200" placeholder="50"></label>
+          </div>
+        </details>
+        <div class="cad-submit-row">
+          <button type="button" class="cad-btn is-quiet" data-show-request="reference" title="See the request this form sends" aria-label="See the request this form sends"><i class="fa-solid fa-code"></i></button>
+          <button type="submit" class="cad-btn is-primary"><i class="fa-solid fa-magnifying-glass"></i> Find this reference</button>
+        </div>
+      </form>
+
+      <!-- 3. The address on file: a record a system already holds, sent as it is kept -->
+      <form class="cad-panel hidden" id="cad-panel-address" data-panel="address" novalidate>
+        <div class="cad-panel-intro">
+          <span class="cad-eyebrow"><i class="fa-solid fa-database"></i> What you hold — a record</span>
+          <p><b>For an address that already exists as data</b> — a CRM record, a form filled in elsewhere, a document — where nobody is there to choose from lists. Send it split into its parts, as your system keeps it: it is matched however it is written, and each candidate says how sure it is.</p>
+          <p class="cad-why"><i class="fa-solid fa-circle-info"></i><span>No suggestions here, on purpose: this is an address as a system holds it, not as a person types it. To type one, use <button type="button" class="cad-inline-link" data-go-mode="steps">Step by step</button>.</span></p>
+          <a class="cad-doc-link" href="https://infonite.dev/cadastre/finding-a-property#by-address" target="_blank" rel="noopener"><i class="fa-solid fa-book-open"></i> By address <i class="fa-solid fa-arrow-up-right-from-square cad-ext"></i></a>
+        </div>
+        <div class="cad-examples is-records" id="cad-address-examples"></div>
+
+        <div class="cad-group">
+          <span class="cad-group-label">The address, as written</span>
+          <div class="cad-grid is-street">
+            <label class="cad-field"><span>Street <em>with its type or without, in either language</em> <code class="cad-tech">street_name</code></span><input name="street_name" placeholder="C/ gran via, pl españa, Adibide kalea" autocomplete="off"></label>
+            <label class="cad-field"><span>Number <em>none: S/N</em> <code class="cad-tech">number</code></span><input name="number" placeholder="7" autocomplete="off"></label>
+            <label class="cad-field"><span>Floor <code class="cad-tech">floor</code></span><input name="floor" placeholder="1, 1º, bajo, ático" autocomplete="off"></label>
+            <label class="cad-field"><span>Door <code class="cad-tech">door</code></span><input name="door" placeholder="A, izda, D" autocomplete="off"></label>
+          </div>
+        </div>
+        <div class="cad-group">
+          <span class="cad-group-label">Where to look <em>a postal code is enough; a town needs its province</em></span>
+          <div class="cad-grid is-where">
+            <label class="cad-field"><span>Postal code <code class="cad-tech">postal_code</code></span><input name="postal_code" inputmode="numeric" maxlength="5" placeholder="20001" autocomplete="off"></label>
+            <label class="cad-field"><span>Town or city <code class="cad-tech">municipality_name</code></span><input name="municipality_name" placeholder="Bilbao, Bilbo" autocomplete="off"></label>
+            <label class="cad-field"><span>Province <code class="cad-tech">region_code</code></span><select name="region_code" id="cad-address-region"><option value="">Choose…</option></select></label>
+          </div>
+        </div>
+        <details class="cad-more" id="cad-address-more">
+          <summary>More fields <small>the other ways the API takes a part</small></summary>
+          <div class="cad-grid is-three">
+            <label class="cad-field"><span>Staircase <code class="cad-tech">staircase</code></span><input name="staircase" placeholder="1, 2" autocomplete="off"></label>
+            <label class="cad-field"><span>Block <code class="cad-tech">block</code></span><input name="block" autocomplete="off"></label>
+            <label class="cad-field"><span>Entrance <em>portal</em> <code class="cad-tech">entrance</code></span><input name="entrance" autocomplete="off"></label>
+          </div>
+          <div class="cad-grid">
+            <label class="cad-field"><span>Street type <em>only if your data keeps it apart from the name</em> <code class="cad-tech">street_type</code></span><input name="street_type" placeholder="Calle, Kalea, C/…" autocomplete="off"></label>
+            <label class="cad-field"><span>Municipality code <em>the INE's five digits, if your data has it</em> <code class="cad-tech">municipality_code</code></span><input name="municipality_code" inputmode="numeric" maxlength="5" placeholder="20069" autocomplete="off"></label>
+            <label class="cad-field"><span>Street id <em>the exact street, as a step-by-step list named it, instead of its name</em> <code class="cad-tech">street_id</code></span><input name="street_id" class="is-mono" placeholder="es-gipuzkoa.20069.99999" autocomplete="off" spellcheck="false"></label>
+            <label class="cad-field"><span>Limit <em>candidates at most: 50 by default, 200 at most</em> <code class="cad-tech">limit</code></span><input name="limit" type="number" min="1" max="200" placeholder="50"></label>
+          </div>
+        </details>
+        <div class="cad-submit-row">
+          <button type="button" class="cad-btn is-quiet" data-show-request="address" title="See the request this form sends" aria-label="See the request this form sends"><i class="fa-solid fa-code"></i></button>
+          <button type="submit" class="cad-btn is-primary"><i class="fa-solid fa-magnifying-glass"></i> Match this address</button>
+        </div>
+      </form>
+
+      <p class="cad-calls-foot" id="cad-calls-foot"></p>
     </section>
 
-    <!-- The answer: the candidates, then the one property -->
+    <!-- The answer: the properties to pick from, then the one property -->
     <section class="cad-answer" id="cad-answer" aria-live="polite"></section>
   </div>
 
-  <!-- Every answer of this visit, newest first (the reports section stays empty while REPORTS is off) -->
+  <!-- 3. Where it answers: every cadastre, its source and its licence -->
+  <section class="cad-card cad-coverage" id="cad-coverage"></section>
+
+  <!-- 4. Under the hood: what an integration reads -->
+  <section class="cad-hood" id="cad-hood" aria-labelledby="cad-hood-title">
+    <div class="cad-hood-head">
+      <span class="cad-eyebrow"><i class="fa-solid fa-code"></i> For developers</span>
+      <h2 id="cad-hood-title">Under the hood</h2>
+      <p>Everything above is the API, called from this page. Turn on
+        <label class="cad-switch is-inline"><input type="checkbox" name="api_details" aria-label="API details"><i></i><span>API details</span></label>
+        and each call shows where it happens: its endpoint, its codes, its <code>x-request-id</code> and its time. The JSON and the cURL are beside each answer either way.</p>
+    </div>
+    <ol class="cad-recipe">
+      <li><b>Find</b><p><code>GET /addresses/…</code> as a person types, or <code>POST /properties/search</code> for an address or a reference you hold.</p></li>
+      <li><b>Read</b><p><code>GET /properties/{cadastre}/{cadastral_reference}</code>, with the search's <code>x-request-id</code> as <code>from_search</code>.</p></li>
+      <li><b>Server to server</b><p>Your backend calls it with your application's secret. On this page every request shows <code>&lt;YOUR_APP_SECRET&gt;</code> in its place.</p></li>
+    </ol>
+  </section>
+
+  <!-- Every call of this visit, newest first (the reports section stays empty while REPORTS is off) -->
   <div class="cad-bottom">
     <section class="cad-card cad-log" id="cad-log"></section>
     <section class="cad-card cad-reports" id="cad-reports"></section>
   </div>
+
+  <!-- The answers an integration must expect: the empty lists and the refusals, each run above -->
+  <section class="cad-card cad-edges" id="cad-edges"></section>
+
+  <!-- The connection: which application asks, and which Cadastre API answers it -->
+  <section class="cad-card cad-connection" id="cad-connection" aria-live="polite"></section>
 </main>
 </div>
-
-<datalist id="cad-regions"></datalist>
 
 <!-- A report on one answer -->
 <div class="rk-modal" id="cad-feedback-modal" role="dialog" aria-modal="true" aria-labelledby="cad-feedback-title">
@@ -227,6 +265,6 @@
 <script src="../js/config.js?v=18"></script>
 <script src="../js/nav-banner.js?v=10"></script>
 <script src="../js/results-kit.js?v=10"></script>
-<script src="../js/cadastre.js?v=4"></script>
+<script src="../js/cadastre.js?v=5"></script>
 </body>
 </html>

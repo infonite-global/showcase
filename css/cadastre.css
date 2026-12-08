@@ -3,6 +3,13 @@
  * Over the results kit (css/results-kit.css: rk-tag, rk-field, rk-modal, the JSON viewer's colours).
  * The house look: Outfit for titles, Inter for the rest, white cards over the page ground, small
  * uppercase labels, the app's primary as the one accent.
+ *
+ * The page reads from the most practical to the most technical, and has two readings of the same
+ * answers: whatever is marked `cad-tech` (an endpoint, a parameter name, a code, a request id)
+ * shows only while the body carries `cad-details` — the «API details» switch; an answer's JSON
+ * and cURL stay beside it either way. A block on the page
+ * ground is never a card, and a card never holds another: inside one, groups are set apart by a
+ * hairline or a label.
  */
 
 :root {
@@ -31,13 +38,36 @@ code, .is-mono { font-family: var(--cad-mono); }
 .cad-titlebar-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 16px; background: var(--primary-container, #00a76f20); color: var(--primary, #00a76f); font-size: 20px; }
 .cad-titlebar-text h1 { font-size: 24px; font-weight: 800; line-height: 1.05; color: var(--cad-ink); }
 .cad-titlebar-text p { margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--cad-muted); }
-.cad-titlebar-actions { display: flex; gap: 10px; }
+.cad-titlebar-actions { display: flex; align-items: center; gap: 14px; }
+/* the «API details» switch: one for the page, repeated where the technical half opens */
+.cad-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.cad-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.cad-switch > i { position: relative; flex-shrink: 0; width: 34px; height: 20px; border-radius: 9999px; background: #cbd5e1; transition: background 150ms; }
+.cad-switch > i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 9999px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25); transition: transform 150ms; }
+.cad-switch input:checked + i { background: var(--primary, #00a76f); }
+.cad-switch input:checked + i::after { transform: translateX(14px); }
+.cad-switch input:focus-visible + i { outline: 2px solid var(--primary, #00a76f); outline-offset: 2px; }
+.cad-switch > span { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cad-ink-2); white-space: nowrap; }
+.cad-switch.is-inline { vertical-align: middle; margin: 0 4px; padding: 3px 10px 3px 4px; border-radius: 9999px; background: #fff; border: 1px solid var(--cad-line-strong); }
+/* what an integration reads, beside each answer: there only while the switch is on */
+body:not(.cad-details) .cad-tech { display: none !important; }
+.cad-actions { display: inline-flex; align-items: center; gap: 2px; }
 /* a phone keeps the sticky head to one line: the title and its Docs link, no description */
 @media (max-width: 767px) {
   .cad-titlebar { flex-wrap: nowrap; gap: 12px; padding: 2px 16px 12px; }
   .cad-titlebar-icon { width: 36px; height: 36px; border-radius: 12px; font-size: 16px; }
   .cad-titlebar-text h1 { font-size: 20px; }
   .cad-titlebar-text p { display: none; }
+  .cad-titlebar-main { flex: 1 1 auto; gap: 10px; }
+  .cad-titlebar-text { min-width: 0; }
+  .cad-titlebar-text h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cad-titlebar-actions { flex-shrink: 0; gap: 8px; }
+  .cad-titlebar-actions .cad-switch > span b { display: none; }
+  /* the chip is its dot, the Docs link its icon: what they say is a tap away */
+  .cad-titlebar-actions .cad-status-chip { padding: 8px; }
+  .cad-titlebar-actions .cad-status-chip > b { display: none; }
+  .cad-titlebar-actions .cad-btn { padding: 9px 11px; }
+  .cad-titlebar-actions .cad-btn > span, .cad-titlebar-actions .cad-btn > .cad-ext { display: none; }
 }
 
 /* ---- buttons and links ---- */
@@ -80,7 +110,52 @@ code, .is-mono { font-family: var(--cad-mono); }
 .cad-hint-line > i { margin-top: 3px; color: var(--cad-faint); }
 .cad-hint-line code, .cad-note p code, .cad-notice p code, .cad-problem p code, .cad-cov-summary p code, .cad-step-pointer code { padding: 1px 5px; border-radius: 5px; background: rgba(15, 23, 42, 0.06); font-size: 0.92em; }
 .cad-hint-line .cad-doc-link { margin-left: auto; }
-body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .cad-coverage { display: none; }
+.cad-hint-line.is-stacking { flex-wrap: wrap; }
+.cad-hint-line.is-stacking > span { flex: 1 1 200px; min-width: 0; }
+body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .cad-coverage, body.cad-no-app .cad-hood, body.cad-no-app .cad-edges, body.cad-no-app .cad-connection { display: none; }
+.cad-inline-link { display: inline; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--primary, #00a76f); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.cad-inline-link:hover { filter: brightness(0.85); }
+
+/* ---- what it does: the pitch, on the page ground ---- */
+.cad-pitch { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 6px 4px 0; }
+@media (min-width: 1100px) { .cad-pitch { grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.7fr); gap: 36px; align-items: center; } }
+.cad-pitch-head h2 { margin-top: 6px; font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--cad-ink); }
+.cad-pitch-head p { margin-top: 10px; max-width: 560px; font-size: 14px; font-weight: 500; line-height: 1.6; color: var(--cad-ink-2); }
+.cad-pitch-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 26px; }
+@media (max-width: 620px) { .cad-pitch-facts { grid-template-columns: minmax(0, 1fr); } .cad-pitch-head h2 { font-size: 23px; } }
+.cad-pitch-facts li { display: flex; gap: 12px; min-width: 0; }
+.cad-pitch-facts li > i { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); color: var(--primary, #00a76f); font-size: 13px; }
+.cad-pitch-facts b { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
+.cad-pitch-facts p { margin-top: 3px; font-size: 12.5px; font-weight: 500; line-height: 1.55; color: var(--cad-ink-2); }
+
+/* ---- what answers this page — the sandbox's building, or the real cadastres live today: one line on the page ground ---- */
+.cad-lead:empty { display: none; }
+.cad-lead-line { display: flex; gap: 14px; padding: 16px 4px 2px; border-top: 1px solid var(--cad-line-strong); }
+.cad-lead-line > i { flex-shrink: 0; margin-top: 3px; width: 18px; text-align: center; font-size: 14px; color: var(--primary, #00a76f); }
+.cad-lead-line > div { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.cad-lead-line p { max-width: 980px; font-size: 13px; font-weight: 500; line-height: 1.65; color: var(--cad-ink-2); }
+.cad-lead-line p b { color: var(--cad-ink); font-weight: 800; }
+.cad-lead-line p em { font-style: italic; }
+.cad-lead-line.is-alert > i { color: #e11d48; }
+.cad-lead-line.is-alert p b { color: #be123c; }
+.cad-lead-line .cad-cov-pills { align-items: center; }
+.cad-lead-label { margin-right: 2px; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
+.cad-lead-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+
+/* who asks and whether the service answers: one chip in the title bar, a click away from the connection */
+.cad-status-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 9999px; background: #fff; border: 1px solid var(--cad-line-strong); font-size: 11px; font-weight: 600; color: var(--cad-muted); text-decoration: none; white-space: nowrap; transition: border-color 150ms; }
+.cad-status-chip[hidden] { display: none; }
+.cad-status-chip:hover { border-color: rgba(var(--primary-rgb, 0, 167, 111), 0.45); }
+.cad-status-chip > i { width: 8px; height: 8px; border-radius: 9999px; background: var(--cad-faint); }
+.cad-status-chip > b { font-weight: 800; color: var(--cad-ink-2); }
+.cad-status-chip.is-ok > i { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
+.cad-status-chip.is-warn > i { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16); }
+.cad-status-chip.is-warn > b { color: #b45309; }
+.cad-status-chip.is-bad > i { background: #f43f5e; box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.16); }
+.cad-status-chip.is-bad > b { color: #be123c; }
+@media (max-width: 900px) { .cad-status-chip > span { display: none; } }
+.cad-cov-pill.is-plain { font-family: 'Inter', sans-serif; font-size: 12px; background: #fff; }
+.cad-link-btn.is-alert { color: #be123c; }
 
 /* ---- the environment ---- */
 .cad-connection { padding: 18px 22px; }
@@ -103,9 +178,9 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-reach.is-warn { color: #b45309; }
 .cad-reach.is-bad { color: #be123c; }
 .cad-connection-reach .cad-link-btn { align-self: flex-start; }
-.cad-notice { display: flex; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: 14px; background: #fffbeb; border: 1px solid rgba(245, 158, 11, 0.28); }
+.cad-notice { display: flex; gap: 12px; margin-top: 16px; padding: 2px 0 2px 14px; border-left: 3px solid #f59e0b; }
 .cad-notice > i { margin-top: 2px; color: #d97706; }
-.cad-notice p { font-size: 11.5px; font-weight: 500; line-height: 1.6; color: #78350f; }
+.cad-notice p { font-size: 11.5px; font-weight: 500; line-height: 1.6; color: var(--cad-ink-2); }
 .cad-empty-env { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .cad-empty-env > div:nth-child(2) { flex: 1 1 280px; }
 .cad-empty-env b { font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 800; }
@@ -123,7 +198,7 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-cov-pill.is-live > i { background: #10b981; }
 .cad-cov-pill.is-live em { color: #047857; }
 .cad-cov-summary .cad-link-btn { align-self: flex-start; }
-.cad-table-wrap { margin-top: 14px; overflow-x: auto; border-radius: 16px; border: 1px solid var(--cad-line); }
+.cad-table-wrap { margin-top: 14px; overflow-x: auto; border-top: 1px solid var(--cad-line); border-bottom: 1px solid var(--cad-line); }
 .cad-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .cad-table th { padding: 10px 14px; background: var(--cad-soft); text-align: left; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cad-faint); white-space: nowrap; }
 .cad-table td { padding: 11px 14px; border-top: 1px solid var(--cad-line); vertical-align: top; font-weight: 500; color: var(--cad-ink-2); }
@@ -131,34 +206,45 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-table td b { font-weight: 700; color: var(--cad-ink); }
 .cad-table td > code { font-size: 11.5px; font-weight: 700; color: var(--cad-ink); margin-left: 6px; }
 .cad-table .is-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cad-table .is-num small { white-space: normal; }
 .cad-licence { font-size: 11px; }
 
 /* ---- the workbench: the ways in, and the answer ---- */
-.cad-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.cad-try { display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 0; }
+.cad-try-head h2 { margin-top: 4px; font-size: 22px; font-weight: 800; color: var(--cad-ink); }
+.cad-try-head p { margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--cad-muted); }
+.cad-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cad-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--cad-line-strong); background: rgba(255, 255, 255, 0.6); text-align: left; cursor: pointer; transition: all 150ms; min-width: 0; }
+.cad-mode-top { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; }
+.cad-mode-top > i { flex-shrink: 0; width: 18px; text-align: center; font-size: 14px; color: var(--cad-faint); }
+.cad-mode-top > b { font-family: 'Outfit', sans-serif; font-size: 15px; font-weight: 800; color: var(--cad-ink-2); }
+.cad-mode-top > em { margin-left: auto; padding: 2px 8px; border-radius: 9999px; background: var(--primary, #00a76f); color: var(--primary-contrast, #fff); font-style: normal; font-size: 8.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; white-space: nowrap; }
+.cad-mode-top > em.is-quiet { background: #e2e8f0; color: var(--cad-muted); }
+.cad-mode-text { font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--cad-muted); }
+.cad-mode > code { font-size: 10px; font-weight: 600; color: var(--cad-faint); }
+.cad-mode:hover { border-color: rgba(var(--primary-rgb, 0, 167, 111), 0.45); background: #fff; }
+.cad-mode[aria-selected="true"] { background: #fff; border-color: var(--primary, #00a76f); box-shadow: inset 0 0 0 1px var(--primary, #00a76f), 0 10px 26px rgba(15, 23, 42, 0.07); }
+.cad-mode[aria-selected="true"] .cad-mode-top > i { color: var(--primary, #00a76f); }
+.cad-mode[aria-selected="true"] .cad-mode-top > b { color: var(--cad-ink); }
+/* a phone: three rows, and only the chosen one keeps its sentence */
+@media (max-width: 760px) {
+  .cad-modes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cad-mode { padding: 11px 14px; }
+  .cad-mode:not([aria-selected="true"]) .cad-mode-text, .cad-mode:not([aria-selected="true"]) > code { display: none; }
+}
+.cad-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; scroll-margin-top: 150px; }
 @media (min-width: 1100px) { .cad-workbench { grid-template-columns: minmax(400px, 0.9fr) minmax(0, 1.1fr); } }
 .cad-ask { display: flex; flex-direction: column; gap: 14px; padding: 22px; background: var(--cad-card); border: 1px solid var(--cad-line); border-radius: var(--cad-radius); box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05); }
 @media (min-width: 1100px) { .cad-ask { position: sticky; top: 150px; max-height: calc(100vh - 170px); overflow-y: auto; } }
-.cad-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .cad-lang { display: inline-flex; align-items: center; gap: 8px; cursor: help; }
 .cad-lang > span { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
-.cad-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 5px; border-radius: 16px; background: #f1f5f9; }
-.cad-mode { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 12px; border: 0; background: transparent; color: var(--cad-muted); text-align: left; cursor: pointer; transition: all 150ms; min-width: 0; }
-.cad-mode > i { flex-shrink: 0; width: 18px; text-align: center; font-size: 14px; }
-.cad-mode b { display: block; font-size: 11px; font-weight: 800; color: var(--cad-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cad-mode small { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 500; color: var(--cad-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cad-mode > span { min-width: 0; }
-.cad-mode:hover { color: var(--cad-ink); }
-.cad-mode[aria-selected="true"] { background: #fff; color: var(--primary, #00a76f); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }
-.cad-mode[aria-selected="true"] b { color: var(--cad-ink); }
-@media (max-width: 520px) { .cad-mode small { display: none; } .cad-mode { flex-direction: column; text-align: center; gap: 4px; } .cad-mode b { white-space: normal; } }
 
-.cad-note { display: flex; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.06); border: 1px solid rgba(var(--primary-rgb, 0, 167, 111), 0.16); }
+.cad-note { display: flex; gap: 12px; }
 .cad-note > i { margin-top: 3px; color: var(--primary, #00a76f); }
 .cad-note > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .cad-note p { font-size: 11.5px; font-weight: 500; line-height: 1.6; color: var(--cad-ink-2); }
-.cad-note.is-warn { background: #fffbeb; border-color: rgba(245, 158, 11, 0.28); }
-.cad-note.is-warn > i { color: #d97706; }
-.cad-note.is-ok { background: #ecfdf5; border-color: rgba(16, 185, 129, 0.25); }
+/* in a dialog, on its own: a boxed confirmation */
+.cad-note.is-ok { padding: 12px 14px; border-radius: 14px; background: #ecfdf5; border: 1px solid rgba(16, 185, 129, 0.25); }
 .cad-note.is-ok > i { color: #059669; }
 .cad-cap-action { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: var(--cad-ink); color: #fff; font-size: 10px; font-weight: 800; text-decoration: none; transition: transform 150ms; }
 .cad-cap-action:hover { transform: translateY(-1px); }
@@ -168,6 +254,16 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-panel-intro { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .cad-panel-intro p { font-size: 12px; font-weight: 500; line-height: 1.6; color: var(--cad-muted); }
 .cad-panel-intro b { color: var(--cad-ink); font-weight: 700; }
+.cad-why { display: flex; gap: 8px; }
+.cad-why > i { margin-top: 3px; color: var(--primary, #00a76f); }
+.cad-why > span { color: var(--cad-ink-2); }
+.cad-steps-top { display: flex; flex-direction: column; gap: 10px; }
+.cad-walk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cad-walk small { font-size: 11px; font-weight: 500; color: var(--cad-muted); }
+.cad-calls-foot:empty { display: none; }
+.cad-calls-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--cad-line); font-size: 11px; font-weight: 500; color: var(--cad-muted); }
+.cad-calls-foot > i { color: var(--cad-faint); }
+.cad-calls-foot b { color: var(--cad-ink-2); font-weight: 800; font-variant-numeric: tabular-nums; }
 .cad-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cad-examples-label { display: inline-flex; align-items: center; gap: 6px; margin-right: 2px; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
 .cad-examples-label i { color: var(--primary, #00a76f); }
@@ -177,22 +273,37 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-example b.is-mono { font-size: 10.5px; }
 .cad-example small { font-size: 10px; font-weight: 500; color: var(--cad-faint); }
 .cad-example > i { font-size: 10px; color: var(--cad-faint); }
+.cad-examples.is-records { flex-direction: column; align-items: stretch; gap: 8px; }
+.cad-records { display: flex; flex-direction: column; border-top: 1px solid var(--cad-line); }
+.cad-record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 9px 6px; border: 0; border-bottom: 1px solid var(--cad-line); background: transparent; text-align: left; cursor: pointer; transition: background 120ms; }
+.cad-record:hover, .cad-record:focus-visible { background: rgba(var(--primary-rgb, 0, 167, 111), 0.05); outline: none; }
+.cad-record-line { font-family: var(--cad-mono); font-size: 12px; font-weight: 700; color: var(--cad-ink); overflow-wrap: anywhere; }
+.cad-record-hint { grid-column: 1; font-size: 10.5px; font-weight: 500; line-height: 1.45; color: var(--cad-muted); }
+.cad-record-hint b { font-weight: 700; color: var(--cad-ink-2); }
+.cad-record > i { grid-row: 1 / 3; grid-column: 2; font-size: 11px; color: #cbd5e1; }
+.cad-record:hover > i { color: var(--primary, #00a76f); }
 .cad-gets { padding: 2px 6px; border-radius: 6px; font-family: var(--cad-mono); font-size: 9px; font-weight: 700; background: #f1f5f9; color: var(--cad-muted); }
 .cad-gets.is-ok { background: #ecfdf5; color: #047857; }
 .cad-gets.is-info { background: #eff6ff; color: #1d4ed8; }
 .cad-gets.is-warn { background: #fffbeb; color: #b45309; }
 
-.cad-fieldset { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--cad-line); background: var(--cad-soft); min-width: 0; }
-.cad-fieldset legend { float: left; width: 100%; padding: 0; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.14em; color: var(--cad-ink-2); }
-.cad-fieldset legend em { font-style: normal; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--cad-faint); margin-left: 6px; font-size: 10px; }
 .cad-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.cad-grid.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 520px) { .cad-grid.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* a unit's five parts: block, entrance and staircase on one row, floor and door — the ones most asked — wider below */
-.cad-grid.is-unit { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.cad-grid.is-unit > :nth-child(-n+3) { grid-column: span 2; }
-.cad-grid.is-unit > :nth-child(n+4) { grid-column: span 3; }
-@media (max-width: 520px) { .cad-grid.is-unit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cad-grid.is-unit > * { grid-column: auto !important; } }
+.cad-grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* the street takes the row; number, floor and door share the next */
+.cad-grid.is-street { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cad-grid.is-street > :first-child { grid-column: 1 / -1; }
+.cad-grid.is-where { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1.2fr); }
+@media (max-width: 520px) { .cad-grid.is-where, .cad-grid.is-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cad-group { display: flex; flex-direction: column; gap: 10px; }
+.cad-group-label { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.14em; color: var(--cad-ink-2); }
+.cad-group-label em { font-style: normal; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--cad-faint); margin-left: 6px; font-size: 10px; }
+.cad-more { border-top: 1px solid var(--cad-line); padding-top: 10px; }
+.cad-more > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--primary, #00a76f); }
+.cad-more > summary::-webkit-details-marker { display: none; }
+.cad-more > summary::before { content: '+'; display: inline-block; width: 10px; font-size: 13px; line-height: 1; }
+.cad-more[open] > summary::before { content: '−'; }
+.cad-more > summary small { font-size: 10.5px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--cad-faint); }
+.cad-more > .cad-grid { margin-top: 12px; }
 .cad-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .cad-field.is-wide { grid-column: 1 / -1; }
 .cad-field > span, .cad-field-label { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cad-muted); }
@@ -202,10 +313,7 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-field input::placeholder, .cad-typeahead input::placeholder, .cad-follow input::placeholder, .cad-field textarea::placeholder, .cad-correction input::placeholder { color: #cbd5e1; font-weight: 500; }
 .cad-field input:focus, .cad-field select:focus, .cad-field textarea:focus, .cad-typeahead input:focus, .cad-follow input:focus, .cad-correction input:focus, .cad-correction select:focus { border-color: var(--primary, #00a76f); box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 0, 167, 111), 0.15); }
 .cad-field textarea { resize: vertical; font-family: 'Inter', sans-serif; }
-.cad-field.is-limit { width: 88px; flex-direction: row; align-items: center; gap: 8px; width: auto; }
-.cad-field.is-limit input { width: 72px; padding: 8px 10px; }
 .cad-submit-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
-.cad-submit-row .is-limit { margin-right: auto; }
 
 .cad-segment { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 11px; background: #e2e8f0; align-self: flex-start; }
 .cad-segment label { cursor: pointer; }
@@ -241,8 +349,16 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-hint:hover { background: rgba(var(--primary-rgb, 0, 167, 111), 0.06); }
 .cad-step-options { display: flex; flex-direction: column; gap: 10px; }
 .cad-step-sub { font-size: 11px; font-weight: 500; color: var(--cad-muted); }
-.cad-step-pointer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.07); font-size: 12px; font-weight: 500; color: var(--cad-ink-2); }
+.cad-step-pointer { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; font-weight: 500; line-height: 1.55; color: var(--cad-ink-2); }
+.cad-step-pointer > i { margin-top: 3px; }
 .cad-step-pointer i { color: var(--primary, #00a76f); }
+.cad-step-off { display: flex; gap: 10px; font-size: 12px; font-weight: 500; line-height: 1.6; color: var(--cad-ink-2); }
+.cad-step-off > i { flex-shrink: 0; margin-top: 4px; color: #d97706; }
+.cad-step-off b { color: var(--cad-ink); font-weight: 800; }
+.cad-step-off-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.cad-all-regions { align-self: flex-start; margin-top: 10px; }
+.cad-option .cad-loose { flex-shrink: 0; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--cad-muted); }
+.cad-unit { font-weight: 600; color: var(--cad-ink-2); }
 .cad-options { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
 .cad-options.is-numbers { flex-direction: row; flex-wrap: wrap; gap: 6px; max-height: 200px; }
 .cad-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--cad-line); background: #fff; text-align: left; cursor: pointer; transition: all 120ms; }
@@ -254,6 +370,10 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-option.is-street small { font-family: 'Inter', sans-serif; font-weight: 500; }
 .cad-option.is-number { width: auto; min-width: 46px; justify-content: center; padding: 8px 12px; font-family: var(--cad-mono); font-size: 13px; font-weight: 800; color: var(--cad-ink); }
 .cad-option.is-chosen { border-color: var(--primary, #00a76f); background: rgba(var(--primary-rgb, 0, 167, 111), 0.08); box-shadow: inset 0 0 0 1px var(--primary, #00a76f); }
+.cad-options-group { margin-top: 4px; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
+.cad-options-group:first-child { margin-top: 0; }
+.cad-option.is-off { background: transparent; border-style: dashed; }
+.cad-option.is-off b { color: var(--cad-faint); font-weight: 600; }
 .cad-go-on { align-self: flex-start; }
 .cad-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; }
 .cad-count { font-size: 10px; font-weight: 800; color: var(--cad-muted); font-variant-numeric: tabular-nums; }
@@ -272,9 +392,9 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-rid.is-quiet { background: transparent; }
 
 /* ---- refusals ---- */
-.cad-problem { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; border: 1px solid; }
-.cad-problem.is-warn { background: #fffbeb; border-color: rgba(245, 158, 11, 0.3); }
-.cad-problem.is-bad { background: #fff1f2; border-color: rgba(244, 63, 94, 0.25); }
+.cad-problem { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 2px 14px; border-left: 3px solid var(--cad-line-strong); }
+.cad-problem.is-warn { border-left-color: #f59e0b; }
+.cad-problem.is-bad { border-left-color: #f43f5e; }
 .cad-problem-head { display: flex; align-items: center; gap: 9px; }
 .cad-problem-head > i { font-size: 14px; }
 .cad-problem.is-warn .cad-problem-head > i { color: #d97706; }
@@ -293,10 +413,21 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 /* ---- the answer ---- */
 .cad-answer { display: flex; flex-direction: column; gap: 16px; min-width: 0; scroll-margin-top: 150px; }
 .cad-answer #cad-property { scroll-margin-top: 150px; }
-.cad-answer-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 28px; border-radius: var(--cad-radius); border: 2px dashed #e2e8f0; text-align: center; }
-.cad-answer-empty-icon { display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 20px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.08); color: var(--primary, #00a76f); font-size: 24px; margin-bottom: 4px; }
-.cad-answer-empty b { font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 800; }
-.cad-answer-empty p { max-width: 460px; font-size: 12.5px; font-weight: 500; line-height: 1.6; color: var(--cad-muted); }
+.cad-answer-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 30px 28px; border-radius: var(--cad-radius); border: 2px dashed #e2e8f0; }
+.cad-answer-empty > b { font-family: 'Outfit', sans-serif; font-size: 22px; font-weight: 800; }
+.cad-answer-empty > p { max-width: 560px; font-size: 12.5px; font-weight: 500; line-height: 1.6; color: var(--cad-muted); }
+.cad-figures.is-ghost { width: 100%; }
+.cad-figures.is-ghost { border-top-style: dashed; border-bottom-style: dashed; }
+.cad-figures.is-ghost .cad-figure { border-left-style: dashed; }
+.cad-figures.is-ghost .cad-figure > b { color: #cbd5e1; }
+.cad-figures.is-ghost .cad-figure > small { color: var(--cad-faint); }
+.cad-comes-back { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 18px; width: 100%; }
+.cad-comes-back li { display: flex; align-items: baseline; gap: 9px; font-size: 12px; font-weight: 600; color: var(--cad-ink-2); }
+.cad-comes-back li > i { width: 14px; text-align: center; font-size: 11px; color: var(--primary, #00a76f); }
+.cad-answer-empty > p.cad-answer-empty-not { font-size: 11.5px; color: var(--cad-faint); }
+.cad-took { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 9999px; background: #ecfdf5; font-size: 10.5px; font-weight: 800; color: #047857; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }
+.cad-took i { font-size: 9px; }
+.cad-prob-head code { margin-left: 4px; padding: 1px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.06); font-size: 10.5px; font-weight: 600; color: var(--cad-muted); }
 .cad-journey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; color: var(--cad-faint); }
 .cad-journey > span { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 9999px; background: #fff; border: 1px solid var(--cad-line); }
 .cad-journey > span.is-current { color: var(--cad-ink); border-color: rgba(var(--primary-rgb, 0, 167, 111), 0.4); }
@@ -305,15 +436,13 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 
 .cad-candidates { display: flex; flex-direction: column; gap: 12px; }
 .cad-candidates .cad-card-head { margin-bottom: 0; }
-.cad-match { display: flex; align-items: flex-start; gap: 12px; padding: 13px 15px; border-radius: 16px; background: var(--cad-soft); border: 1px solid var(--cad-line); }
+.cad-match { display: flex; align-items: flex-start; gap: 12px; padding: 0 0 14px; border-bottom: 1px solid var(--cad-line); }
 .cad-match > i { margin-top: 2px; font-size: 16px; color: var(--cad-faint); }
 .cad-match > div { flex: 1; min-width: 0; }
 .cad-match b { font-size: 13.5px; font-weight: 800; color: var(--cad-ink); }
 .cad-match p { margin-top: 2px; font-size: 11.5px; font-weight: 500; line-height: 1.55; color: var(--cad-muted); }
 .cad-match-code { flex-shrink: 0; padding: 3px 8px; border-radius: 7px; background: rgba(15, 23, 42, 0.06); font-size: 10.5px; font-weight: 700; color: var(--cad-ink-2); }
-.cad-match.is-ok { background: #ecfdf5; border-color: rgba(16, 185, 129, 0.25); }
 .cad-match.is-ok > i { color: #059669; }
-.cad-match.is-info { background: #eff6ff; border-color: rgba(59, 130, 246, 0.2); }
 .cad-match.is-info > i { color: #2563eb; }
 .cad-candidate-list { display: flex; flex-direction: column; gap: 6px; }
 .cad-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--cad-line); background: #fff; text-align: left; cursor: pointer; transition: all 140ms; }
@@ -339,17 +468,21 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-property-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 54px; height: 54px; border-radius: 18px; background: var(--primary, #00a76f); color: var(--primary-contrast, #fff); font-size: 22px; box-shadow: 0 10px 22px rgba(var(--primary-rgb, 0, 167, 111), 0.3); }
 .cad-property-title { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .cad-property-title h2 { font-size: 21px; font-weight: 800; line-height: 1.2; color: var(--cad-ink); overflow-wrap: anywhere; }
-.cad-ref { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 10px; border-radius: 10px; background: var(--cad-ink); color: #fff; }
+.cad-ref { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; max-width: 100%; padding: 3px 4px 3px 10px; border-radius: 10px; background: var(--cad-ink); color: #fff; }
 .cad-ref > span { font-size: 8.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.55); }
-.cad-ref code { font-size: 13px; font-weight: 800; letter-spacing: 0.04em; }
+.cad-ref code { min-width: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 .cad-ref .cad-copy { color: rgba(255, 255, 255, 0.6); }
 .cad-ref .cad-copy:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
-.cad-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 700px) { .cad-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.cad-figure { display: flex; flex-direction: column; gap: 3px; padding: 13px 15px; border-radius: 16px; background: var(--cad-soft); border: 1px solid var(--cad-line); min-width: 0; }
+.cad-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 0; padding: 14px 0; border-top: 1px solid var(--cad-line); border-bottom: 1px solid var(--cad-line); }
+.cad-figure { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; border-left: 1px solid var(--cad-line); min-width: 0; }
+.cad-figure:first-child { padding-left: 0; border-left: 0; }
+@media (max-width: 700px) {
+  .cad-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cad-figure:nth-child(odd) { padding-left: 0; border-left: 0; }
+}
 .cad-figure > span { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cad-faint); }
 .cad-figure > b { font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 800; color: var(--cad-ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cad-figure > small { font-size: 10.5px; font-weight: 600; color: var(--cad-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cad-figure > small { font-size: 10.5px; font-weight: 600; line-height: 1.4; color: var(--cad-muted); }
 .cad-property-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 @media (min-width: 760px) { .cad-property-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
 .cad-property h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; font-weight: 800; color: var(--cad-ink); }
@@ -359,26 +492,47 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-piece-use { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; color: var(--cad-ink); }
 .cad-piece-use i { color: var(--primary, #00a76f); }
 .cad-pieces .cad-table-wrap { margin-top: 0; }
-.cad-source { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 15px 17px; border-radius: 18px; background: #0f172a; color: #fff; }
+.cad-source { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding-top: 16px; border-top: 1px solid var(--cad-line); }
 .cad-source > div:nth-child(2) { flex: 1 1 260px; min-width: 0; }
-.cad-source .cad-eyebrow { color: rgba(255, 255, 255, 0.5); }
-.cad-source-mark { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 13px; background: rgba(255, 255, 255, 0.1); color: #fff; }
-.cad-attribution { margin-top: 4px; font-size: 13.5px; font-weight: 700; line-height: 1.45; }
-.cad-source-meta { margin-top: 3px; font-size: 11px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
-.cad-source .cad-doc-link { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.75); }
-.cad-source .cad-doc-link:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.cad-source-mark { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 13px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); color: var(--primary, #00a76f); }
+.cad-attribution { margin-top: 4px; font-size: 13.5px; font-weight: 700; line-height: 1.45; color: var(--cad-ink); }
+.cad-source-meta { margin-top: 3px; font-size: 11px; font-weight: 500; color: var(--cad-muted); }
 .cad-report-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--cad-soft); border: 1px solid var(--cad-line); }
 .cad-report-line > i { color: var(--cad-faint); }
 .cad-report-line p { flex: 1 1 220px; font-size: 11.5px; font-weight: 500; color: var(--cad-muted); }
 .cad-candidates .cad-report-line { margin-top: 4px; }
 .cad-hint-line code { white-space: nowrap; }
 
+/* ---- under the hood: where the technical half of the page opens ---- */
+.cad-hood { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 18px; padding: 26px 4px 0; border-top: 1px solid var(--cad-line-strong); scroll-margin-top: 150px; }
+@media (min-width: 1100px) { .cad-hood { grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.7fr); gap: 36px; } }
+.cad-hood-head h2 { margin-top: 6px; font-size: 26px; font-weight: 800; color: var(--cad-ink); }
+.cad-hood-head p { margin-top: 8px; max-width: 560px; font-size: 13px; font-weight: 500; line-height: 1.9; color: var(--cad-ink-2); }
+.cad-hood code { padding: 1px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.06); font-size: 11.5px; font-weight: 600; color: var(--cad-ink-2); }
+.cad-recipe { list-style: none; counter-reset: recipe; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 26px; }
+.cad-recipe li { counter-increment: recipe; position: relative; padding-left: 38px; min-width: 0; }
+.cad-recipe li::before { content: counter(recipe); position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9999px; background: var(--cad-ink); color: #fff; font-size: 11px; font-weight: 900; }
+.cad-recipe b { font-size: 13px; font-weight: 800; color: var(--cad-ink); }
+.cad-recipe p { margin-top: 3px; font-size: 12px; font-weight: 500; line-height: 1.75; color: var(--cad-muted); overflow-wrap: anywhere; }
+.cad-log, .cad-edges, .cad-connection, .cad-coverage { scroll-margin-top: 150px; }
+.cad-edge-list { display: flex; flex-direction: column; border-top: 1px solid var(--cad-line); }
+.cad-edge { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 6px; border: 0; border-bottom: 1px solid var(--cad-line); background: transparent; text-align: left; cursor: pointer; transition: background 120ms; }
+.cad-edge:hover, .cad-edge:focus-visible { background: rgba(var(--primary-rgb, 0, 167, 111), 0.05); outline: none; }
+.cad-edge .cad-gets { justify-self: start; font-size: 10px; }
+.cad-edge-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cad-edge-text b { font-size: 12.5px; font-weight: 700; color: var(--cad-ink); overflow-wrap: anywhere; }
+.cad-edge-text b.is-mono { font-size: 12px; }
+.cad-edge-text small { font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--cad-muted); }
+.cad-edge > i { font-size: 11px; color: #cbd5e1; }
+.cad-edge:hover > i { color: var(--primary, #00a76f); }
+@media (max-width: 520px) { .cad-edge { grid-template-columns: minmax(0, 1fr) auto; } .cad-edge .cad-gets { grid-column: 1 / -1; } }
+
 /* ---- the answers of the visit, and the reports ---- */
 .cad-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (min-width: 1100px) { .cad-bottom { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); } }
 /* with the reports switched off (REPORTS in js/cadastre.js) the log takes the whole row */
 @media (min-width: 1100px) { .cad-bottom:has(> .cad-reports.hidden) { grid-template-columns: minmax(0, 1fr); } }
-.cad-log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--cad-line); border-radius: 16px; overflow: hidden; max-height: 560px; overflow-y: auto; }
+.cad-log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--cad-line); border-bottom: 1px solid var(--cad-line); max-height: 560px; overflow-y: auto; }
 .cad-log-row { display: grid; grid-template-columns: 62px 46px minmax(0, 1fr) 40px minmax(0, auto) 52px auto; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--cad-line); font-size: 11px; }
 .cad-log-row:first-child { border-top: 0; }
 .cad-log-row:nth-child(odd) { background: #fcfdfe; }
@@ -452,7 +606,8 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 /* ---- a unit's parts, and the choices still open ---- */
 .cad-part { white-space: nowrap; }
 .cad-part[title] { cursor: help; }
-.cad-choices { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 13px 15px; border-radius: 16px; border: 1px dashed var(--cad-line-strong); background: var(--cad-soft); }
+.cad-choices { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 13px; border-top: 1px dashed var(--cad-line-strong); }
+.cad-step .cad-choices { margin-top: 0; padding-top: 0; border-top: 0; }
 .cad-choices-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .cad-choices-head b { font-size: 12.5px; font-weight: 800; color: var(--cad-ink); }
 .cad-choices-head small { font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--cad-muted); }
@@ -480,7 +635,7 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
   .cad-candidate.has-prob { grid-template-columns: auto minmax(0, 1fr) auto; }
   .cad-candidate-prob { grid-column: 2 / 3; flex-direction: row; align-items: center; }
 }
-.cad-prob-summary { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; padding: 13px 15px; border-radius: 16px; border: 1px solid var(--cad-line-strong); background: var(--cad-soft); }
+.cad-prob-summary { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; padding-top: 13px; border-top: 1px solid var(--cad-line); }
 .cad-prob-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
 .cad-prob-head > b { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 800; color: var(--cad-ink); }
 .cad-prob-figures { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--cad-muted); }
@@ -494,7 +649,6 @@ body.cad-no-app .cad-workbench, body.cad-no-app .cad-bottom, body.cad-no-app .ca
 .cad-prob-note .cad-doc-link { margin-left: 4px; vertical-align: middle; }
 
 /* ---------------------------------------------------------------- the steps: starts_with or q */
-.cad-steps-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cad-steps-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cad-steps-match > span { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
 .cad-score { font-weight: 700; color: var(--primary, #00a76f); }
-.cad-head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
