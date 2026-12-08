@@ -612,18 +612,28 @@ body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-b
 .cad-choices-head b { font-size: 12.5px; font-weight: 800; color: var(--cad-ink); }
 .cad-choices-head small { font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--cad-muted); }
 .cad-choices-head code { padding: 1px 5px; border-radius: 5px; background: rgba(15, 23, 42, 0.06); font-size: 0.92em; }
-.cad-choice-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.cad-choice { display: flex; flex-direction: column; gap: 4px; min-width: 150px; flex: 1 1 150px; }
-.cad-choice > span { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cad-faint); }
-.cad-choice select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--cad-line-strong); background: var(--cad-card); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--cad-ink); cursor: pointer; }
-.cad-choice select:focus-visible { outline: 2px solid var(--primary, #00a76f); outline-offset: 1px; }
-.cad-narrowed-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.cad-narrowed-row > span { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cad-faint); margin-right: 2px; }
-.cad-narrowed { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 9999px; border: 1px solid var(--cad-line-strong); background: var(--cad-card); font-family: var(--cad-mono); font-size: 11px; color: var(--cad-ink-2); cursor: pointer; transition: all 150ms; }
-.cad-narrowed b { font-weight: 800; color: var(--cad-ink); }
-.cad-narrowed i { margin-left: 2px; font-size: 9px; color: var(--cad-faint); }
-.cad-narrowed:hover { border-color: rgba(239, 68, 68, 0.35); }
-.cad-narrowed:hover i { color: #dc2626; }
+/* the questions, one at a time: answered, open — the steps' own field and its values — and to come */
+.cad-qs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.cad-q { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; }
+.cad-q > i { flex-shrink: 0; width: 13px; font-size: 10px; text-align: center; color: var(--cad-faint); }
+.cad-q.is-done > i { color: var(--primary, #00a76f); }
+.cad-q-name { font-size: 12px; font-weight: 800; color: var(--cad-ink); }
+.cad-q.is-pending .cad-q-name, .cad-q.is-skipped .cad-q-name { color: var(--cad-faint); }
+.cad-q > b { min-width: 0; font-size: 12px; font-weight: 600; color: var(--cad-ink-2); overflow-wrap: anywhere; }
+.cad-q small { font-size: 11px; font-weight: 500; color: var(--cad-muted); }
+.cad-q.is-pending small, .cad-q.is-skipped small { color: var(--cad-faint); }
+.cad-q code { font-size: 9.5px; font-weight: 600; color: var(--cad-faint); }
+.cad-q > .cad-link-btn { margin-left: auto; }
+.cad-q.is-open { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 2px 0 2px 14px; border-left: 3px solid var(--primary, #00a76f); }
+.cad-q.is-open > .cad-link-btn { margin-left: 0; align-self: flex-start; }
+.cad-q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; }
+.cad-options.is-values { flex-direction: row; flex-wrap: wrap; gap: 6px; max-height: 200px; }
+.cad-option.is-value { width: auto; max-width: 100%; gap: 8px; padding: 7px 8px 7px 12px; }
+.cad-option.is-value b { flex: 0 1 auto; }
+.cad-option.is-value small { min-width: 20px; padding: 1px 6px; border-radius: 9999px; background: #f1f5f9; font-family: inherit; font-size: 10px; font-weight: 700; color: var(--cad-muted); text-align: center; font-variant-numeric: tabular-nums; }
+.cad-q-none { line-height: 1.7; }
+.cad-q-none b { font-weight: 700; color: var(--cad-ink-2); overflow-wrap: anywhere; }
+.cad-q-none span { display: block; }
 
 /* ---------------------------------------------------------------- probability (a search's candidates) */
 .cad-candidate.has-prob { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
