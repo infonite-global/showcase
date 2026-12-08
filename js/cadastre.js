@@ -35,7 +35,13 @@
  * an application is in, and follows the one the showcase already knows until the person picks.
  *
  * Every call is counted as usage of the application: a list is asked for when a step opens and
- * when typing pauses, never on each keystroke, and nothing is called «just to detect».
+ * when typing pauses, never on each keystroke, and nothing is called «just to detect». A name's
+ * whole list — every town of a province, every street of a town — is one call the person asks
+ * for (`allLink`), and a list that came whole is filtered here.
+ *
+ * A step's hint («Try …») names something that is really in the place selected — a public
+ * building followed from its province to its number, the province's capital — or it is not
+ * shown (`stepHint`): a street that the town chosen does not have sends a person after nothing.
  *
  * Staircase, floor, door (`questionsBlock`): an answer's `choices` are the parts that still tell
  * its properties apart, outermost first, flat — no building has them all. The page asks them the
@@ -102,7 +108,13 @@
     /** The parts outermost first: the order a person says them in, and the order an answer's `choices` come in. */
     const PART_ORDER = Object.keys(UNIT_PARTS);
     /** What a person writes for a part and the service reads all the same — said when what is typed is on no list. */
-    const TYPED_AS = { floor: '3º, bajo, ático', door: 'izda, dcha, D' };
+    const TYPED_AS = { floor: '3º, bajo, ático', door: 'izda, dcha' };
+    /**
+     * A door's side as the one letter a person writes after a floor (`3º D`). A search reads it;
+     * the unit step, which filters by the value itself, does not — so the page reads it against
+     * the sides a list has, and never sends the letter there to find nothing.
+     */
+    const SIDE_LETTERS = { d: 'right', i: 'left', c: 'centre' };
     /** The languages a label comes in (`Accept-Language`); any other is answered in English. Values never change. */
     const LABEL_LANGUAGES = ['en', 'es'];
 
@@ -257,30 +269,85 @@
     const addressExamples = () => (isProduction() ? REAL_ADDRESS_EXAMPLES : ADDRESS_EXAMPLES);
     const referenceExamples = () => (isProduction() ? REAL_REFERENCE_EXAMPLES : REFERENCE_EXAMPLES);
     /**
-     * What each step's hint types, and why it is worth typing: [typed, what it shows]. The
-     * municipality and the street have one per way of matching — with `q` they are written wrong
-     * on purpose (a letter missing, the other language's name). In production the postal path
-     * starts from Pamplona: Bizkaia records no postal code for some streets (Abandoibarra's), and a
-     * street without one is not in its postal code's list — the search still finds it.
+     * What a step's hint types, and why it is worth typing: [typed, what it shows]. A hint names
+     * something that is really in the place the person chose, or it is not there: «try this
+     * street» in a town that has no such street sends them after nothing. So only the first step
+     * of each path has a hint of its own (`FIRST_HINTS`); the rest belong to a place. `CHAINS` are
+     * public buildings followed from their province to their number — the town and the street
+     * written wrong on purpose where `q` reads them (a letter missing, the other language's name,
+     * as it sounds) — and `CAPITALS` gives every other province a town that is in it. A town the
+     * page knows no street of gets no hint: its whole list can be asked for instead (`allLink`).
+     *
+     * A chain reached from a postal code is matched by that code alone: Bizkaia records no postal
+     * code for some streets (Abandoibarra's), and a street without one is not in its postal code's
+     * list — the search still finds it. That is why the postal path starts from Pamplona.
      */
-    const STEP_HINTS = {
-        sandbox: {
-            region: ['gipuz', 'the sandbox building is in Gipuzkoa'], postal: ['20001', 'the sandbox building’s'], number: ['7', ''],
-            municipality: { q: ['san sebastain', 'two letters swapped'], starts_with: ['donos', ''] },
-            street: { q: ['adivide', 'a letter wrong'], starts_with: ['adibide', ''] },
-        },
-        production: {
-            region: ['bizk', ''], postal: ['31002', 'Pamplona'], number: ['2', ''],
-            municipality: { q: ['bilbo', 'written another way'], starts_with: ['bilb', ''] },
-            street: { q: ['abandoibara', 'a letter missing'], starts_with: ['abandoi', ''] },
-            postalStreet: { q: ['karlos III', 'its Basque spelling'], starts_with: ['carlos', ''] },
-        },
+    const FIRST_HINTS = {
+        sandbox: { region: ['gipuz', 'the sandbox building is in Gipuzkoa'], postal: ['20001', 'the sandbox building’s'] },
+        production: { region: ['bizk', ''], postal: ['31002', 'Pamplona'] },
     };
+    /** `streetHas` is how the chain's street is known among a town's, folded; a chain with no `municipality` is its province's only town. */
+    const CHAINS = {
+        sandbox: [{
+            region: '20', postal: '20001', streetHas: 'adibide', number: ['7', 'the sandbox building'],
+            town: { q: ['san sebastain', 'two letters swapped'], starts_with: ['donos', ''] },
+            street: { q: ['adivide', 'a letter wrong'], starts_with: ['adibide', ''] },
+        }],
+        production: [
+            {
+                region: '48', municipality: '48020', streetHas: 'abandoibarra', number: ['2', 'the Guggenheim Museum Bilbao'],
+                town: { q: ['bilbo', 'written another way'], starts_with: ['bilb', ''] },
+                street: { q: ['abandoibara', 'a letter missing'], starts_with: ['abandoi', ''] },
+            },
+            {
+                region: '31', municipality: '31201', postal: '31002', streetHas: 'carlos iii', number: ['2', 'the Palacio de Navarra'],
+                town: { q: ['pamplna', 'a letter missing'], starts_with: ['pamp', ''] },
+                street: { q: ['karlos III', 'its Basque spelling'], starts_with: ['carlos', ''] },
+            },
+            {
+                region: '01', municipality: '01059', streetHas: 'espana', number: ['1', 'Vitoria-Gasteiz City Hall'],
+                town: { q: ['vitora', 'a letter missing'], starts_with: ['vito', ''] },
+                street: { q: ['espainia', 'its Basque name'], starts_with: ['espa', ''] },
+            },
+            {
+                region: '20', municipality: '20069', streetHas: 'ijentea', number: ['1', 'Donostia City Hall'],
+                town: { q: ['san sebastain', 'two letters swapped'], starts_with: ['donos', ''] },
+                street: { q: ['igentea', 'written as it sounds'], starts_with: ['ijen', ''] },
+            },
+        ],
+    };
+    /** A word of each province's capital, by the INE's code: a town that is surely in the province selected. */
+    const CAPITALS = {
+        '01': 'vitoria', '02': 'albacete', '03': 'alicante', '04': 'almería', '05': 'ávila', '06': 'badajoz', '07': 'palma', '08': 'barcelona',
+        '09': 'burgos', '10': 'cáceres', '11': 'cádiz', '12': 'castelló', '13': 'ciudad', '14': 'córdoba', '15': 'coruña', '16': 'cuenca',
+        '17': 'girona', '18': 'granada', '19': 'guadalajara', '20': 'donostia', '21': 'huelva', '22': 'huesca', '23': 'jaén', '24': 'león',
+        '25': 'lleida', '26': 'logroño', '27': 'lugo', '28': 'madrid', '29': 'málaga', '30': 'murcia', '31': 'pamplona', '32': 'ourense',
+        '33': 'oviedo', '34': 'palencia', '35': 'palmas', '36': 'pontevedra', '37': 'salamanca', '38': 'tenerife', '39': 'santander', '40': 'segovia',
+        '41': 'sevilla', '42': 'soria', '43': 'tarragona', '44': 'teruel', '45': 'toledo', '46': 'valencia', '47': 'valladolid', '48': 'bilbao',
+        '49': 'zamora', '50': 'zaragoza', '51': 'ceuta', '52': 'melilla',
+    };
+    /** The chain the path is in: for the town, its province's; for the street and the number, its town's — or, from a postal code, that code's. */
+    function chainFor(key) {
+        const s = state.steps;
+        if (!s) return null;
+        const chains = CHAINS[isProduction() ? 'production' : 'sandbox'];
+        if (s.start === 'postal') return chains.find(chain => chain.postal && chain.postal === s.postal) || null;
+        const here = chains.filter(chain => chain.region === s.region?.region_code);
+        if (key === 'municipality') return here[0] || null;
+        return here.find(chain => !chain.municipality || chain.municipality === s.municipality?.municipality_code) || null;
+    }
+    /** A step's hint — or null, where the page knows nothing that is surely there. */
     function stepHint(key) {
-        const hints = STEP_HINTS[isProduction() ? 'production' : 'sandbox'];
+        const s = state.steps;
         const way = state.stepsMatch === 'starts_with' ? 'starts_with' : 'q';
-        const street = state.steps?.start === 'postal' && hints.postalStreet ? hints.postalStreet : hints.street;
-        const [value, why] = (key === 'street' ? street[way] : key === 'municipality' ? hints.municipality[way] : hints[key]) || ['', ''];
+        const chain = chainFor(key);
+        const capital = CAPITALS[s?.region?.region_code];
+        const hint = key === 'region' || key === 'postal' ? FIRST_HINTS[isProduction() ? 'production' : 'sandbox'][key]
+            : key === 'municipality' ? (chain ? chain.town[way] : capital ? [way === 'q' ? capital : capital.slice(0, 4), ''] : null)
+                : key === 'street' ? chain?.street[way]
+                    : key === 'number' && chain && s?.street && R.fold(s.street.label).includes(chain.streetHas) ? chain.number : null;
+        if (!hint || !hint[0]) return null;
+        const [value, why] = hint;
         return { shown: `Try “${value}”${why ? ` — ${why}` : ''}`, value };
     }
     /**
@@ -464,126 +531,171 @@
     /** The rows a list shows: a unit step's options, a search's candidates. */
     const rowsOf = (list) => (list.source === 'units' ? listOf(list.entry?.data?.options) : listOf(list.entry?.data?.candidates));
 
-    /** The label the API gave each value of a part — in a question, on a row — remembered so an answered one keeps its name. */
+    /** The label the API gave each value of a part, in each language — in a question, on a row — remembered for a part no row carries any more. */
     const choiceLabels = {};
-    const choiceLabel = (part, value) => choiceLabels[`${part}:${value}`] || null;
-    /** A part's own name as an answer last gave it (`Floor`, `Planta`); the page's until one has. */
-    const partNames = {};
-    const partName = (part) => partNames[part] || UNIT_PARTS[part] || part;
+    const choiceLabel = (language, part, value) => choiceLabels[`${language}|${part}:${value}`] || null;
 
-    function learnLabels(choices, rows) {
-        choices.forEach(choice => {
-            partNames[choice.part] = choice.label;
-            listOf(choice.values).forEach(value => { choiceLabels[`${choice.part}:${value.value}`] = value.label; });
-        });
-        rows.forEach(row => listOf(row.address?.unit).forEach(item => { choiceLabels[`${item.part}:${item.value}`] = item.label; }));
+    function learnLabels(language, choices, rows) {
+        const keep = (part, value, label) => { choiceLabels[`${language}|${part}:${value}`] = label; };
+        choices.forEach(choice => listOf(choice.values).forEach(value => keep(choice.part, value.value, value.label)));
+        rows.forEach(row => listOf(row.address?.unit).forEach(item => keep(item.part, item.value, item.label)));
     }
 
     /**
-     * What the questions remember between two answers: the parts the person skipped and what is
-     * typed in the open one. One for the unit step and one for a search, started again when the
-     * list is another building's.
+     * What the questions remember between two answers of one journey: the parts the person
+     * skipped, what is typed in the open one, the part they asked to be asked (an answer taken
+     * back, a skipped one taken up) and the part the address had already answered with what they
+     * picked. It lives with its journey — the path's own for the unit step (`unitAsking`), the
+     * list's for a search, handed on only by an answer or a change of language — so a new search,
+     * a new example and a new path start with none.
      */
-    const asking = {};
+    const freshAsking = () => ({ skipped: {}, typed: '', wanted: '', same: '' });
     function askingFor(list) {
-        const slot = list.source === 'units' ? 'units' : 'search';
-        const building = JSON.stringify(list.source === 'units'
-            ? [list.street?.street_id, list.number?.number]
-            : Object.entries(list.body?.address || {}).filter(([name]) => !UNIT_PARTS[name]));
-        if (asking[slot]?.building !== building) asking[slot] = { building, skipped: {}, typed: '' };
-        return asking[slot];
+        if (list.source === 'units') return state.steps?.unitAsking || freshAsking();
+        if (!list.asking) list.asking = freshAsking();
+        return list.asking;
+    }
+
+    /** The value every row shows for a part, when each carries one and it is the same. */
+    function sharedBy(rows, part) {
+        const items = rows.map(row => listOf(row.address?.unit).find(item => item.part === part)).filter(Boolean);
+        return rows.length && items.length === rows.length && items.every(item => item.value === items[0].value) ? items[0] : null;
+    }
+
+    /**
+     * Whether a part sent holds for every row shown. The unit step filters, and a search answered
+     * `unit` fitted every part; any other search ranks — a part that fits nothing is left out of
+     * the reckoning — so there a part holds only when the rows carry it as it was sent.
+     */
+    function holds(list, part, sent) {
+        const rows = rowsOf(list);
+        if (!rows.length) return false;
+        if (list.source === 'units' || list.entry?.data?.match === 'unit') return true;
+        const shared = sharedBy(rows, part);
+        return !!shared && [shared.value, shared.label].some(text => R.fold(text) === R.fold(sent));
     }
 
     /**
      * An answer's `choices` as the questions a form asks, in the order a person says them —
-     * outermost first, the order they come in: the parts answered, the one being asked, the ones
-     * after it. A door belongs to its floor, so it is asked once the floor is said, among that
-     * floor's doors alone; a part the person cannot say is skipped, and may be asked again. A part
-     * the answer still offers is asked even when the address sent it: as written, it fitted no
-     * property.
+     * outermost first, the order they come in. A door belongs to its floor, so it is asked once
+     * the floor is said, among that floor's doors alone; a part the person cannot say is skipped,
+     * and may be asked again; the part they ask for — an answer taken back — is the one asked. A
+     * part the answer still offers is asked even when the address sent it: as written, it did not
+     * tell the properties apart. A part sent and no longer offered is `done` when the rows carry
+     * it (`holds`) and only `said` when they do not.
      */
     function questionsOf(list) {
         const offered = Object.fromEntries(listOf(list.entry?.data?.choices).map(choice => [choice.part, choice]));
         const sent = Object.fromEntries(narrowedBy(list));
-        const { skipped } = askingFor(list);
+        const { skipped, wanted } = askingFor(list);
         const asked = PART_ORDER.filter(part => offered[part]);
-        const open = asked.find(part => !skipped[part]) || asked[0];
-        return PART_ORDER.filter(part => offered[part] || sent[part]).map(part => ({
-            part, choice: offered[part] || null, sent: sent[part] || '',
-            state: !offered[part] ? 'done' : part === open ? 'open' : skipped[part] ? 'skipped' : 'pending',
-        }));
+        const open = offered[wanted] ? wanted : asked.find(part => !skipped[part]) || asked[0];
+        const stateOf = (part) => (!offered[part] ? (holds(list, part, sent[part]) ? 'done' : 'said')
+            : part === open ? 'open'
+                // a part before the one being asked does not wait for it: it was passed over, and can be asked
+                : skipped[part] || PART_ORDER.indexOf(part) < PART_ORDER.indexOf(open) ? 'skipped' : 'pending');
+        return PART_ORDER.filter(part => offered[part] || sent[part]).map(part => ({ part, choice: offered[part] || null, sent: sent[part] || '', state: stateOf(part) }));
     }
 
-    /** The values of a question that what is typed could mean: its value, its label or a word of it starting that way. */
+    /**
+     * The values of a question that what is typed could mean: its value, or a word of its label
+     * starting that way. The part's own name is not what tells one value from another — «Door A»
+     * is the door `a`, so `d` leaves the door D alone — and typed before the value («floor 3») it
+     * is read with it. A door's side is found by its letter too, where the list has that side.
+     */
     function matchingValues(choice, typed) {
         const query = R.fold(typed);
         const values = listOf(choice?.values);
         if (!query) return values;
-        return values.filter(value => {
-            const label = R.fold(value.label);
-            return R.fold(value.value).startsWith(query) || label.startsWith(query) || label.split(' ').some(word => word.startsWith(query));
-        });
+        const name = R.fold(choice.label || '');
+        const own = (value) => { const label = R.fold(value.label); return name && label.startsWith(`${name} `) ? label.slice(name.length + 1) : label; };
+        const side = choice.part === 'door' ? SIDE_LETTERS[query] : '';
+        const found = values.filter(value => R.fold(value.value).startsWith(query) || (side && R.fold(value.value) === side)
+            || own(value).split(' ').some(word => word !== name && word.startsWith(query)));
+        if (found.length) return found;
+        // the part's own name: every value while it is being written, the whole label once a value follows it
+        return name.startsWith(query) ? values : values.filter(value => R.fold(value.label).startsWith(query));
     }
 
     /**
-     * How an answered part reads. `label` is the one its rows carry — so a value sent as typed
-     * (`bajo`) reads as what it was taken for (`Ground floor`) — or, when no answer ever named it,
-     * the part and the text sent. `short` is for beside the part's name: `3` for `Floor 3`.
+     * How an answered part reads: the label its rows carry — so a value sent as typed (`bajo`)
+     * reads as what it was taken for (`Ground floor`) — or, when no row names it, the label an
+     * earlier answer gave that value, or the part and the text sent.
      */
-    function said(part, sent, rows) {
-        const items = rows.map(row => listOf(row.address?.unit).find(item => item.part === part)).filter(Boolean);
-        const shared = rows.length && items.length === rows.length && items.every(item => item.value === items[0].value) ? items[0] : null;
-        const label = shared?.label || choiceLabel(part, sent);
-        const value = String(shared?.value || sent);
-        if (!label) return { label: `${partName(part)} ${sent}`, short: String(sent) };
-        return { label, short: label.toLowerCase().endsWith(` ${value.toLowerCase()}`) ? value : label };
+    function said(list, part, sent) {
+        return sharedBy(rowsOf(list), part)?.label || choiceLabel(list.entry?.language, part, sent) || `${UNIT_PARTS[part] || part} ${sent}`;
     }
 
     /** The open question's values, as the step lists are: what is typed leaves the ones it could mean. */
-    function questionValues(item, kept) {
+    function questionValues(item, kept, list) {
         const values = matchingValues(item.choice, kept.typed);
         if (values.length) {
-            return `<div class="cad-options is-values">${values.map(value => `<button type="button" class="cad-option is-value" data-q-pick="${esc(item.part)}" data-value="${esc(value.value)}" title="${value.units === 1 ? 'One property has it' : `${esc(value.units)} properties have it`}">
-                    <b>${esc(value.label)}</b><small>${esc(value.units)}</small></button>`).join('')}</div>`;
+            return `<div class="cad-options is-values">${values.map(value => {
+                const has = value.units === 1 ? 'One property has it' : `${value.units} properties have it`;
+                return `<button type="button" class="cad-option is-value" data-q-pick="${esc(item.part)}" data-value="${esc(value.value)}" title="${esc(has)}" aria-label="${esc(`${value.label}: ${has.toLowerCase()}`)}">
+                    <b>${esc(value.label)}</b><small>${esc(value.units)}</small></button>`;
+            }).join('')}</div>`;
         }
+        const typed = kept.typed.trim();
+        // what the address already said is what this list was found with: asked again, it would only find it again
+        if (item.sent && R.fold(typed) === R.fold(item.sent)) return `<p class="cad-muted cad-q-none">Nothing on the list reads like <b>${esc(typed)}</b>: the address said it already, and no property here has it.</p>`;
         // on no list: the service still reads what a person writes, so it can be asked as it is
-        const reads = TYPED_AS[item.part];
-        return `<p class="cad-muted cad-q-none">Nothing on the list reads like <b>${esc(kept.typed.trim())}</b>. <button type="button" class="cad-link-btn" data-q-typed="${esc(item.part)}">Ask with it as typed</button>${reads ? `<span>The service reads what a person writes: ${reads}.</span>` : ''}</p>`;
+        const reads = item.part === 'door' && list.source !== 'units' ? `${TYPED_AS.door}, D` : TYPED_AS[item.part];
+        return `<p class="cad-muted cad-q-none">Nothing on the list reads like <b>${esc(typed)}</b>. <button type="button" class="cad-link-btn" data-q-typed="${esc(item.part)}">Ask with it as typed</button>${reads ? `<span>The service reads what a person writes: ${reads}.</span>` : ''}</p>`;
     }
 
-    function question(item, items, kept, rows) {
-        const name = item.choice?.label || partName(item.part);
-        if (item.state === 'done') {
-            return `<li class="cad-q is-done">${icon('fa-solid fa-check')}<span class="cad-q-name">${esc(name)}</span><b>${esc(said(item.part, item.sent, rows).short)}</b><code class="cad-tech">${esc(item.part)}=${esc(item.sent)}</code>
-                <button type="button" class="cad-link-btn" data-unnarrow="${esc(item.part)}" title="Ask it again: what was answered under it goes with it">${icon('fa-solid fa-pen')} Change</button></li>`;
+    function question(item, items, kept, list, total) {
+        const rows = rowsOf(list);
+        const own = UNIT_PARTS[item.part] || item.part;
+        const name = item.choice?.label || own;
+        const code = `<code class="cad-tech">${esc(item.part)}=${esc(item.sent)}</code>`;
+        const change = `<button type="button" class="cad-link-btn" data-unnarrow="${esc(item.part)}" title="Ask it again: what was answered under it goes with it">${icon('fa-solid fa-pen')} Change</button>`;
+        // the label is the answer's own, in its language: «Staircase 1», «Planta baja»
+        if (item.state === 'done') return `<li class="cad-q is-done">${icon('fa-solid fa-check')}<b>${esc(said(list, item.part, item.sent))}</b>${code}${change}</li>`;
+        if (item.state === 'said') {
+            // sent, and not what the rows carry: shown as it was sent, with no tick — and what was found instead
+            const shared = sharedBy(rows, item.part);
+            const note = list.source === 'units' ? ''
+                : `<small>the address said it${shared ? `; the ${rows.length === 1 ? 'one found is' : 'ones found are'} ${esc(shared.label)}` : ''}</small>`;
+            return `<li class="cad-q is-said">${icon('fa-regular fa-comment')}<b>${esc(own)} “${esc(item.sent)}”</b>${note}${code}${change}</li>`;
         }
         if (item.state === 'skipped') {
-            return `<li class="cad-q is-skipped">${icon('fa-solid fa-forward')}<span class="cad-q-name">${esc(name)}</span><small>skipped</small>
+            return `<li class="cad-q is-skipped">${icon('fa-solid fa-forward')}<span class="cad-q-name">${esc(name)}</span><small>${kept.skipped[item.part] ? 'skipped' : 'not asked'}</small>
                 <button type="button" class="cad-link-btn" data-q-unskip="${esc(item.part)}">Ask it</button></li>`;
         }
         if (item.state === 'pending') {
-            const before = items[items.indexOf(item) - 1];
-            return `<li class="cad-q is-pending">${icon('fa-regular fa-circle')}<span class="cad-q-name">${esc(name)}</span><small>after the ${esc((before.choice?.label || partName(before.part)).toLowerCase())}</small></li>`;
+            // what it waits for is the question still to be answered before it, not a part already said
+            const before = items.slice(0, items.indexOf(item)).reverse().find(other => other.state === 'open' || other.state === 'pending');
+            return `<li class="cad-q is-pending">${icon('fa-regular fa-circle')}<span class="cad-q-name">${esc(name)}</span>${before ? `<small>after the ${esc((UNIT_PARTS[before.part] || before.part).toLowerCase())}</small>` : ''}</li>`;
         }
+        const lower = own.toLowerCase();
         const remark = item.sent ? `<small>The address said “${esc(item.sent)}”</small>` : '';
-        const skip = items.some(other => other.state === 'pending')
-            ? `<button type="button" class="cad-link-btn" data-q-skip="${esc(item.part)}" title="Goes on to the next question: this one can be asked again">Not sure? Skip it</button>` : '';
+        const canSkip = items.some(other => other.state === 'pending');
+        // a shop has no staircase: the figures of a question count only the properties that carry the part
+        const without = Math.max(0, total - listOf(item.choice.values).reduce((sum, value) => sum + (Number(value.units) || 0), 0));
+        const lacking = without ? `<p class="cad-q-note">${without} of the ${total} ${without === 1 ? 'has' : 'have'} no ${esc(lower)}${canSkip ? `: skip it to reach ${without === 1 ? 'it' : 'them'}` : ` — pick ${without === 1 ? 'it' : 'yours'} in the answer`}.</p>` : '';
+        const same = kept.same === item.part ? '<p class="cad-q-note">The address already says that, and it does not tell these apart: pick yours in the answer.</p>' : '';
+        const skip = canSkip
+            ? `<button type="button" class="cad-link-btn" data-q-skip="${esc(item.part)}" title="Goes on to the next question: this one can be asked again">${without ? `No ${esc(lower)}, or not sure? Skip it` : 'Not sure? Skip it'}</button>` : '';
         return `<li class="cad-q is-open">
                 <div class="cad-q-head"><span class="cad-q-name">${esc(name)}</span>${remark}<code class="cad-tech">${esc(item.part)}</code></div>
-                <div class="cad-typeahead">${icon('fa-solid fa-magnifying-glass')}<input data-q-input="${esc(item.part)}" value="${esc(kept.typed)}" placeholder="${esc(`Type the ${name.toLowerCase()}, or pick it below`)}" autocomplete="off" spellcheck="false" aria-label="${esc(name)}"></div>
-                <div data-q-values>${questionValues(item, kept)}</div>
-                ${skip}
+                <div class="cad-typeahead">${icon('fa-solid fa-magnifying-glass')}<input data-q-input="${esc(item.part)}" value="${esc(kept.typed)}" maxlength="120" placeholder="${esc(`Type the ${lower}, or pick it below`)}" autocomplete="off" spellcheck="false" aria-label="${esc(name)}"></div>
+                <span class="sr-only" role="status" data-q-status></span>
+                <div data-q-values aria-live="off">${questionValues(item, kept, list)}</div>
+                ${lacking}${same}${skip}
             </li>`;
     }
 
     /**
      * The questions under a list, and what was answered — each answer changeable. An answer asks
      * again with that part: the search with it in the address, the unit step with it as a filter.
+     * Only the open question's values are kept out of the answer's announcements: they are redrawn
+     * at every letter, and one status line says how many are left.
      */
     function questionsBlock(list) {
         const rows = rowsOf(list);
         const data = list.entry?.data || {};
-        learnLabels(listOf(data.choices), rows);
+        learnLabels(list.entry?.language, listOf(data.choices), rows);
         const items = questionsOf(list);
         // a search that found nothing has nothing to tell apart: what was sent is in its form
         if (!items.length || (list.source !== 'units' && !rows.length)) return '';
@@ -591,12 +703,16 @@
         const total = data.total ?? rows.length;
         const head = items.some(item => item.state === 'open')
             ? `<b>Ask your user</b><small>One question at a time, from the outside in. The figure beside an answer is how many properties it holds.<span class="cad-tech"> In the answer: <code>choices</code>, outermost first.</span></small>`
-            : `<b>Nothing left to ask</b><small>${total === 1 ? 'One property left.' : total ? 'Nothing tells these apart any more.' : 'No property has that: change an answer.'}</small>`;
+            : !total ? '<b>No property has that</b><small>Nothing at this number carries all of it: change an answer.</small>'
+                : `<b>Nothing left to ask</b><small>${total === 1 ? 'One property left.' : 'Nothing tells these apart any more.'}</small>`;
         return `<div class="cad-choices" data-questions>
             <div class="cad-choices-head">${head}</div>
-            <ol class="cad-qs">${items.map(item => question(item, items, kept, rows)).join('')}</ol>
+            <ol class="cad-qs">${items.map(item => question(item, items, kept, list, total)).join('')}</ol>
         </div>`;
     }
+
+    /** Where a list's questions are drawn: the form for the unit step, the answer for a search. */
+    const questionsHome = (list) => $(list.source === 'units' ? '#cad-steps' : '#cad-answer');
 
     /** The questions drawn again where they are — one skipped, one taken up again: no call, and nothing else moves. */
     function redrawQuestions(box) {
@@ -604,14 +720,17 @@
         if (box && list?.entry?.ok) box.outerHTML = questionsBlock(list);
     }
 
-    /** A question skipped, or taken up again: the next one opens with every value the list still has. */
-    function skipQuestion(part, skipped, box) {
+    /** A question skipped, or taken up again — then it is the one asked: the next opens with every value the list still has. */
+    function skipQuestion(part, skipped, box, { focus = false } = {}) {
         const list = state.answers[state.mode].list;
         if (!list?.entry?.ok || !UNIT_PARTS[part]) return;
         const kept = askingFor(list);
         if (skipped) kept.skipped[part] = true; else delete kept.skipped[part];
+        kept.wanted = skipped ? '' : part;
         kept.typed = '';
+        kept.same = '';
         redrawQuestions(box);
+        if (focus) questionsHome(list)?.querySelector('[data-q-input]')?.focus({ preventScroll: true });
     }
 
     /** Something typed in the open question: its values all came with the answer, so they are filtered here, with no call. */
@@ -623,7 +742,12 @@
         kept.typed = input.value;
         const item = questionsOf(list).find(other => other.state === 'open' && other.part === input.dataset.qInput);
         const values = box.querySelector('[data-q-values]');
-        if (item && values) values.innerHTML = questionValues(item, kept);
+        if (!item || !values) return;
+        values.innerHTML = questionValues(item, kept, list);
+        // the list is silent while it is redrawn: one line says how many are left
+        const left = matchingValues(item.choice, kept.typed).length;
+        const status = box.querySelector('[data-q-status]');
+        if (status) status.textContent = left ? `${left} left` : 'Nothing on the list reads like that';
     }
 
     /** What is typed in the open question, sent as it is: the service reads `3º`, `bajo` or `izda` itself. */
@@ -647,48 +771,80 @@
         else if (!values.length) askAsTyped(part, { focus: true });
     }
 
-    /** The labels' language changed: the list on screen is asked again in it — its values stay the same. */
+    /** The labels' language changed: the list on screen is asked again in it — its values, and where its questions stand, stay the same. */
     function relabel(language) {
         state.language = language;
         const list = state.answers[state.mode].list;
         if (!list || list.pending || !list.entry) return;
         if (list.source === 'units') { if (state.steps?.number) loadStep('unit'); return; }
-        if (list.body) search(state.mode, list.body);
+        if (list.body) search(state.mode, list.body, { asking: list.asking, stay: true });
     }
 
     /**
      * A question answered, or an answer taken back: the same question again with it, as the
-     * contract says. An answer taken back takes what was said under it — a door belongs to its
-     * floor. A new one replaces what the address said of the parts still asked: as written, they
-     * fitted no property, and sent again they would leave the list as it is. `focus` goes on to the
-     * next question's field — or, with none left, to the first property — for an answer given from
-     * the keyboard.
+     * contract says. An answer is added to what was sent — the figure beside it counted the
+     * properties shown, found with all of that — and replaces only its own part. When the address
+     * had said that very value, what it said of the parts still asked is what keeps the properties
+     * apart, and goes; and what would still be the question already asked is not sent again. An
+     * answer taken back takes what was said under it: a door belongs to its floor. `focus` goes on to the next question's field — or, with
+     * none left, to the first property, or to the answer to change — for an answer given from the
+     * keyboard; the next question is brought into view either way.
      */
     function narrow(part, value, { focus = false } = {}) {
         const list = state.answers[state.mode].list;
         if (!list || !list.entry || !UNIT_PARTS[part]) return;
-        askingFor(list).typed = '';
-        const drop = value
-            ? listOf(list.entry.data?.choices).map(choice => choice.part).filter(other => other !== part)
-            : [part, ...PART_ORDER.slice(PART_ORDER.indexOf(part) + 1)];
-        const box = () => $(list.source === 'units' ? '#cad-steps' : '#cad-answer');
-        const refocus = () => { if (focus) (box()?.querySelector('[data-q-input]') || $('#cad-answer [data-candidate]'))?.focus({ preventScroll: true }); };
+        const kept = askingFor(list);
+        const drop = value ? [] : [part, ...PART_ORDER.slice(PART_ORDER.indexOf(part) + 1)];
+        const settle = () => {
+            kept.typed = '';
+            kept.same = '';
+            kept.wanted = value ? '' : part;
+            [part, ...drop].forEach(name => delete kept.skipped[name]);
+        };
+        const after = () => {
+            const home = questionsHome(list);
+            const open = home?.querySelector('[data-questions] .cad-q.is-open');
+            // a no-op when it is in sight; the form's panel scrolls by itself on a wide screen, the page on a narrow one
+            open?.scrollIntoView({ block: 'nearest' });
+            if (focus) (open?.querySelector('[data-q-input]') || $('#cad-answer [data-candidate]') || home?.querySelector('[data-unnarrow]'))?.focus({ preventScroll: true });
+        };
         if (list.source === 'units') {
             const s = state.steps;
             if (!s) return;
+            settle();
             drop.forEach(name => delete s.unitFilters[name]);
             if (value) s.unitFilters[part] = value;
-            loadStep('unit').then(refocus);
+            loadStep('unit').then(after);
             return;
         }
         if (!list.body?.address) return;
         const body = JSON.parse(JSON.stringify(list.body));
+        // a floor written with its door («1 C») is read apart only while no door is sent: with one, the
+        // floor goes back as the rows carry it — when that is the floor the text names
+        const written = R.fold(body.address.floor || '').split(/[^0-9a-z]+/).filter(Boolean);
+        const shared = part === 'door' && value && written.length > 1 ? sharedBy(rowsOf(list), 'floor') : null;
+        const floor = shared && written.includes(R.fold(shared.value)) ? shared : null;
+        if (floor) body.address.floor = floor.value;
         drop.forEach(name => delete body.address[name]);
         if (value) body.address[part] = value;
+        const same = () => JSON.stringify(body) === JSON.stringify(list.body);
+        if (value && same()) {
+            const offered = listOf(list.entry.data?.choices).map(choice => choice.part);
+            offered.filter(name => name !== part && body.address[name]).forEach(name => { delete body.address[name]; drop.push(name); });
+        }
+        if (same()) {
+            // the address already says it: the question on screen is this one's answer, and is not asked twice
+            kept.typed = '';
+            kept.same = part;
+            redrawQuestions(questionsHome(list)?.querySelector('[data-questions]'));
+            after(); // the button pressed was redrawn: a keyboard goes back to the question's field
+            return;
+        }
+        settle();
         const form = $('#cad-panel-address');
-        [part, ...drop].forEach(name => { if (form.elements[name]) form.elements[name].value = body.address[name] || ''; });
+        [part, ...drop, ...(floor ? ['floor'] : [])].forEach(name => { if (form.elements[name]) form.elements[name].value = body.address[name] || ''; });
         if (value && MORE_FIELDS.includes(part)) $('#cad-address-more').open = true;
-        search(state.mode, body).then(refocus);
+        search(state.mode, body, { asking: kept, stay: true }).then(after);
     }
 
     function requestIdChip(entry, { quiet = false } = {}) {
@@ -1098,19 +1254,20 @@
     }
 
     let searchRun = 0;
-    async function search(mode, body) {
+    async function search(mode, body, { asking = null, stay = false } = {}) {
         const answer = state.answers[mode];
         // the same question again while it is in flight (a double-click): the one in flight answers both
         if (answer.list?.pending && JSON.stringify(answer.list.body) === JSON.stringify(body)) return;
         const run = ++searchRun;
-        answer.list = { source: 'search', pending: true, body, run };
+        answer.list = { source: 'search', pending: true, body, run, asking };
         answer.property = null;
         renderAnswer();
         const entry = await call('POST', '/properties/search', { body, kind: 'search', label: mode === 'reference' ? 'Search by reference' : 'Search by address' });
         if (state.answers[mode] !== answer || answer.list?.run !== run) return; // a later search, or another application, won
-        answer.list = { source: 'search', entry, body };
+        answer.list = { source: 'search', entry, body, asking };
         renderAnswer();
-        revealAnswer();
+        // an answer to a question that leaves another one open keeps the person at it: `narrow` brings it into view
+        if (!(stay && entry.ok && listOf(entry.data?.candidates).length && listOf(entry.data?.choices).length)) revealAnswer();
         // a reference names one property: nothing to choose, so it is read at once (an address match is confirmed by a click)
         if (mode === 'reference' && state.mode === 'reference' && entry.ok && entry.data?.match === 'reference' && listOf(entry.data?.candidates).length === 1) choose(0);
     }
@@ -1129,6 +1286,8 @@
             typed: { region: '', postal: '', municipality: '', street: '', number: '' },
             /** The unit step's questions answered so far, sent as its filters (`staircase=2`). */
             unitFilters: {},
+            /** Where those questions stand: what was skipped, what is typed (`freshAsking`). */
+            unitAsking: freshAsking(),
             /** The unit lists this path was already answered, by what was asked: an answer taken back costs no call. */
             unitLists: {},
             /** A province that does not answer today, asked about all the same (with the API details). */
@@ -1139,6 +1298,8 @@
             regionsProblem: null,
             /** The street's numbers when they all came in one answer: what is typed then filters them here, with no call. */
             numbersAll: null,
+            /** A name's whole list — every town of the province, every street of the town — when one answer held it: too few letters to ask with then filter it here. */
+            whole: {},
             // the provinces are one list for everyone: asked for once, wherever it was first needed
             answers: state.regionsEntry ? { regions: state.regionsEntry } : {},
             pending: {},
@@ -1180,7 +1341,7 @@
         municipality: { title: 'Town or city', icon: 'fa-solid fa-city', placeholder: 'Start typing its name, in either language', endpoint: 'GET /addresses/municipalities' },
         street: {
             title: 'Street', icon: 'fa-solid fa-road', placeholder: 'Start typing its name', endpoint: 'GET /addresses/streets',
-            sub: 'No need to say whether it is a calle, an avenida or a kalea: that comes with the street you pick, as the cadastre records it.',
+            sub: 'A word of its name is what finds it. The kind of street — calle, avenida, kalea — is not needed, and alone it finds nothing: it comes with the street you pick, as the cadastre records it.',
         },
         number: { title: 'Number', icon: 'fa-solid fa-hashtag', placeholder: 'Type the number', endpoint: 'GET /addresses/numbers' },
         unit: { title: 'Staircase, floor, door', icon: 'fa-solid fa-door-open', endpoint: 'GET /addresses/units' },
@@ -1190,6 +1351,29 @@
      * twenty names of a city in alphabetical order help nobody. Enter asks at any length.
      */
     const MIN_LETTERS = { municipality: 2, street: 3 };
+    /**
+     * How many names a list asked with nothing typed may bring: the most one answer holds. Nothing
+     * typed is a question too — every town of the province, every street of the town, and how many
+     * there are — and the person asks it (`allLink`): the page never does on its own.
+     */
+    const WHOLE_LIST = 200;
+    /**
+     * The kinds of street a person types before a name — the common ones, folded — and the words
+     * that link them to it. The service never matches on a street's kind, so one alone finds
+     * nothing: said in those words when a list comes back empty, never instead of asking (a
+     * street can be NAMED «Plaza»).
+     */
+    const STREET_KINDS = ['calle', 'avenida', 'avda', 'plaza', 'pza', 'paseo', 'camino', 'carretera', 'ctra', 'travesia', 'ronda', 'kalea', 'kale',
+        'etorbidea', 'enparantza', 'pasealekua', 'bidea', 'carrer', 'avinguda', 'rua', 'barrio', 'auzoa', 'urbanizacion', 'poligono'];
+    const LINK_WORDS = ['de', 'del', 'la', 'las', 'el', 'los'];
+    /** What was typed, when it is only a kind of street: whole (`calle`, `calle de la`) or the start of one (`ave`). */
+    function kindTyped(text) {
+        const words = R.fold(text).split(/[\s/.,]+/).filter(word => word && !LINK_WORDS.includes(word));
+        if (words.length !== 1) return null;
+        if (STREET_KINDS.includes(words[0])) return { kind: words[0], whole: true };
+        const kind = words[0].length >= 3 && STREET_KINDS.find(name => name.startsWith(words[0]));
+        return kind ? { kind, whole: false } : null;
+    }
     const canAsk = (key) => !MIN_LETTERS[key] || (state.steps.typed[key] || '').trim().length >= MIN_LETTERS[key];
     /** How a loose match is said in plain words (`matched_by`); an exact one or the start of a word needs no saying. */
     const MATCHED_BY = { alias: 'its other name', sound: 'sounds like it', typo: 'close spelling' };
@@ -1219,11 +1403,11 @@
     function stepBody(key) {
         const s = state.steps;
         const text = STEP_TEXT[key];
-        const hint = (name) => `<button type="button" class="cad-hint" data-step-hint="${name}">${icon('fa-solid fa-wand-magic-sparkles')} ${esc(stepHint(name).shown)}</button>`;
+        const hint = (name) => { const found = stepHint(name); return found ? `<button type="button" class="cad-hint" data-step-hint="${name}">${icon('fa-solid fa-wand-magic-sparkles')} ${esc(found.shown)}</button>` : ''; };
         if (key === 'unit') return '<div class="cad-step-options" data-step-options="unit"></div>';
         if (key === 'postal') {
             return `<form class="cad-typeahead" data-postal-form>
-                    <input name="postal" inputmode="numeric" maxlength="5" value="${esc(s.typed.postal || '')}" placeholder="${esc(stepHint('postal').value || text.placeholder)}" autocomplete="off" aria-label="Postal code">
+                    <input name="postal" inputmode="numeric" maxlength="5" value="${esc(s.typed.postal || '')}" placeholder="${esc(stepHint('postal')?.value || text.placeholder)}" autocomplete="off" aria-label="Postal code">
                     <button type="submit" class="cad-btn is-small is-primary">${icon('fa-solid fa-arrow-right')} Continue</button>
                 </form>
                 ${hint('postal')}
@@ -1259,15 +1443,18 @@
         if (key === 'regions') return { path: '/addresses/regions', query: { market: MARKET } };
         // what is typed goes as `q` (however written, best first) or `starts_with` (the start of a word)
         const typedAs = state.stepsMatch === 'starts_with' ? 'starts_with' : 'q';
-        if (key === 'municipality') return { path: '/addresses/municipalities', query: { market: MARKET, region_code: s.region.region_code, [typedAs]: typed, limit: 20 } };
+        if (key === 'municipality') return { path: '/addresses/municipalities', query: { market: MARKET, region_code: s.region.region_code, [typedAs]: typed, limit: typed ? 20 : WHOLE_LIST } };
         if (key === 'postal') return { path: '/addresses/municipalities', query: { market: MARKET, postal_code: s.postalAsked, limit: 20 } };
         if (key === 'street') {
-            return { path: '/addresses/streets', query: { market: MARKET, municipality_code: s.municipality?.municipality_code, postal_code: s.start === 'postal' ? s.postal : '', [typedAs]: typed, limit: 20 } };
+            return { path: '/addresses/streets', query: { market: MARKET, municipality_code: s.municipality?.municipality_code, postal_code: s.start === 'postal' ? s.postal : '', [typedAs]: typed, limit: typed ? 20 : WHOLE_LIST } };
         }
         if (key === 'number') return { path: '/addresses/numbers', query: { market: MARKET, street_id: s.street.street_id, starts_with: typed, limit: 200 } };
-        if (key === 'unit') return { path: '/addresses/units', query: { market: MARKET, street_id: s.street.street_id, number: s.number.number, ...s.unitFilters, limit: 50 } };
+        if (key === 'unit') return { path: '/addresses/units', query: { market: MARKET, street_id: s.street.street_id, number: s.number.number, ...unitFiltersInOrder(s), limit: 50 } };
         return null;
     }
+
+    /** The unit step's filters, outermost first: the same answers are the same question, whatever order they were given in. */
+    const unitFiltersInOrder = (s) => Object.fromEntries(PART_ORDER.filter(part => s.unitFilters[part]).map(part => [part, s.unitFilters[part]]));
 
     async function loadStep(key) {
         const s = state.steps;
@@ -1294,14 +1481,18 @@
             return;
         }
         s.answers[key] = entry;
+        // a name's list asked with nothing typed, when one answer held it all: kept, to be filtered here
+        if (MIN_LETTERS[key] && !ask.query.q && !ask.query.starts_with) s.whole[key] = entry.ok && !entry.data?.truncated ? entry : null;
         // a street's numbers that came whole are filtered here from now on, with no further call
         if (key === 'number') s.numbersAll = entry.ok && !ask.query.starts_with && !entry.data?.truncated ? entry : s.numbersAll;
         if (key === 'unit') {
             state.answers.steps.list = { source: 'units', entry, street: s.street, number: s.number, filters: { ...s.unitFilters } };
             state.answers.steps.property = null;
             renderAnswer();
-            // a question still open keeps the person at it; the answer is shown once there is only picking left
-            if (!entry.ok || !listOf(entry.data?.choices).length) revealAnswer();
+            // a question still open keeps the person at it, and so does an answer no property has: the
+            // answer is shown once there is only picking left — or a refusal to read
+            const left = entry.data?.total ?? listOf(entry.data?.options).length;
+            if (!entry.ok || (left && !listOf(entry.data?.choices).length)) revealAnswer();
         }
         renderStepOptions(key);
     }
@@ -1363,6 +1554,43 @@
         return listOf(s.numbersAll.data?.options).filter(option => !query || R.fold(option.number).startsWith(query));
     }
 
+    /** Whether what a name's step shows is its whole list, kept from an answer to nothing typed. */
+    const showsWhole = (key) => { const s = state.steps; return !!s.whole[key] && s.answers[key] === s.whole[key]; };
+
+    /**
+     * A name step's options on screen: the answer as it came or — while its whole list is what is
+     * shown — the names a word of which starts with what is typed.
+     */
+    function nameOptions(key) {
+        const s = state.steps;
+        const options = listOf(s.answers[key]?.data?.options);
+        const query = R.fold(s.typed[key] || '');
+        if (!query || !showsWhole(key)) return options;
+        return options.filter(option => R.fold(option.label || option.name).split(/[\s/\-.,;()]+/).some(word => word.startsWith(query)));
+    }
+
+    /**
+     * The way to a step's whole list, for whoever does not know a name there: a village's streets
+     * fit in one answer, a city's first ones come with how many there are.
+     */
+    function allLink(key) {
+        const s = state.steps;
+        const where = key === 'municipality' ? s.region?.name : s.municipality?.name || s.postal;
+        return `<p class="cad-step-all"><button type="button" class="cad-link-btn" data-step-all="${key}">${icon('fa-solid fa-list')} See the ${key === 'municipality' ? 'towns' : 'streets'} of ${esc(where)}</button><span class="cad-tech">Nothing typed: no <code>q</code>, and the answer is the list from its start — <code>limit</code> names, and the <code>total</code>.</span></p>`;
+    }
+
+    /** The whole list of a name's step, asked for by the person: the field is emptied — that is the question. */
+    function listAll(key) {
+        const s = state.steps;
+        if (!s || !MIN_LETTERS[key]) return;
+        walking += 1;
+        clearTimeout(debounced[key]);
+        s.typed[key] = '';
+        const input = $(`[data-step-input="${key}"]`);
+        if (input) input.value = '';
+        loadStep(key).then(() => { if (state.steps === s) $(`[data-step-input="${key}"]`)?.focus({ preventScroll: true }); });
+    }
+
     /** The walk in flight: any move of the person's own — a pick, a keystroke, a change — ends it. */
     let walking = 0;
     const debounced = {};
@@ -1385,6 +1613,8 @@
             s.pending[key] = (s.pending[key] || 0) + 1;
             delete s.answers[key];
             delete s.asked[key];
+            // the whole list, when the page has it, is: these letters filter it here
+            if (s.whole[key]) s.answers[key] = s.whole[key];
             renderStepOptions(key);
             return;
         }
@@ -1426,7 +1656,7 @@
         if (!entry) {
             const letters = MIN_LETTERS[key];
             box.innerHTML = key === 'postal' ? '<p class="cad-muted">Type a postal code: the streets it covers come next.</p>'
-                : letters ? `<p class="cad-muted">${letters === 2 ? 'Two' : 'Three'} letters or more, and its matches are listed — or press Enter.</p>` : '';
+                : letters ? `<p class="cad-muted">${letters === 2 ? 'Two' : 'Three'} letters or more, and its matches are listed — or press Enter.</p>${allLink(key)}` : '';
             return;
         }
         if (!entry.ok) {
@@ -1439,7 +1669,7 @@
             const questions = questionsBlock(list);
             const rows = rowsOf(list);
             const total = entry.data?.total ?? rows.length;
-            const answered = narrowedBy(list).map(([part, value]) => esc(said(part, value, rows).label)).join(', ');
+            const answered = narrowedBy(list).map(([part, value]) => esc(said(list, part, value))).join(', ');
             const next = !total ? 'change an answer below'
                 : listOf(entry.data?.choices).length ? 'answer below to narrow them, or pick yours in the answer'
                     : total === 1 ? 'pick it in the answer to read it' : 'pick yours in the answer';
@@ -1448,7 +1678,7 @@
                 <button type="button" class="cad-btn is-small is-quiet cad-go-on cad-tech" data-steps-to-search title="Fills the address form with this street_id and number, and searches: the answer carries each candidate's probability">${icon('fa-solid fa-magnifying-glass')} <span>The same as a search: <code>street_id</code> + number</span></button>`;
             return;
         }
-        const options = key === 'region' ? regionOptions() : key === 'number' ? numberOptions() : listOf(entry.data?.options);
+        const options = key === 'region' ? regionOptions() : key === 'number' ? numberOptions() : nameOptions(key);
         // the provinces in two groups, once it is known which ones answer this application
         const groups = key === 'region' && options.some(option => answersIn(option) === false);
         const group = (off) => `<p class="cad-options-group">${off
@@ -1460,12 +1690,22 @@
             return `${first ? group(off) : ''}${optionButton(key, option, i)}`;
         }).join('');
         const sandboxOnly = !isProduction() && ['postal', 'municipality', 'street'].includes(key);
-        const none = !options.length ? `<p class="cad-muted">${sandboxOnly
-            ? `Nothing here for a sandbox application: it only finds its one invented building, ${esc(SANDBOX.label)}. A production application is answered from the real cadastres.`
-            : key === 'postal' ? 'No town has this postal code.' : state.stepsMatch !== 'starts_with' && MIN_LETTERS[key] ? 'Nothing resembles that.' : 'Nothing starts with that.'}</p>` : '';
+        // an empty list says why when the page can tell: a kind of street alone, or its start, is never what finds one
+        const whole = !!MIN_LETTERS[key] && showsWhole(key);
+        const text = (s.typed[key] || '').trim();
+        const kind = key === 'street' && !options.length && !whole ? kindTyped(text) : null;
+        const none = !options.length ? `<p class="cad-muted">${kind
+            ? (kind.whole
+                ? `<b>“${esc(text)}”</b> is the kind of street, and a kind alone finds nothing. Go on with a word of its name.`
+                : `Nothing resembles that. If it is the start of <b>${esc(kind.kind)}</b>, leave the kind of street out: a word of the name is what finds it.`)
+            : sandboxOnly
+                ? `Nothing here for a sandbox application: it only finds its one invented building, ${esc(SANDBOX.label)}. A production application is answered from the real cadastres.`
+                : key === 'postal' ? 'No town has this postal code.'
+                    : whole ? (text ? 'Nothing here starts with that.' : 'The cadastre records nothing here.')
+                        : state.stepsMatch !== 'starts_with' && MIN_LETTERS[key] ? 'Nothing resembles that.' : 'Nothing starts with that.'}</p>${MIN_LETTERS[key] && !whole && (kind || !sandboxOnly) ? allLink(key) : ''}` : '';
         const intro = key === 'postal' && options.length
             ? `<p class="cad-step-sub">The towns this postal code covers. Pick one to look only among its streets, or go on with all of them.</p>` : '';
-        box.innerHTML = `${intro}<div class="cad-options ${key === 'number' ? 'is-numbers' : ''}">${html}</div>${none}${options.length ? goOn : ''}${meta(entry, key === 'region' || (key === 'number' && state.steps.numbersAll) ? options.length : null)}`;
+        box.innerHTML = `${intro}<div class="cad-options ${key === 'number' ? 'is-numbers' : ''}">${html}</div>${none}${options.length ? goOn : ''}${meta(entry, key === 'region' || (key === 'number' && state.steps.numbersAll) || whole ? options.length : null)}`;
     }
 
     function optionButton(key, option, i) {
@@ -1517,7 +1757,7 @@
     function pick(key, i) {
         walking += 1;
         const s = state.steps;
-        const options = key === 'region' ? regionOptions() : key === 'number' ? numberOptions() : listOf(s.answers[key]?.data?.options);
+        const options = key === 'region' ? regionOptions() : key === 'number' ? numberOptions() : nameOptions(key);
         const option = options[i];
         if (!option) return;
         if (key === 'region') { s.region = option; s.askAnyway = false; resetAfter('region'); renderSteps(); focusStep(); return; }
@@ -1528,7 +1768,13 @@
             return;
         }
         if (key === 'street') { s.street = option; resetAfter('street'); renderSteps(); loadStep('number'); focusStep(); return; }
-        if (key === 'number') { s.number = option; resetAfter('number'); renderSteps(); loadStep('unit'); }
+        if (key === 'number') {
+            s.number = option;
+            resetAfter('number');
+            renderSteps();
+            // the first question's field is the step's own, as every step's: typed into at once — unless the person is elsewhere by then
+            loadStep('unit').then(() => { if (state.steps === s && document.activeElement === document.body) $('#cad-steps [data-q-input]')?.focus({ preventScroll: true }); });
+        }
     }
 
     /**
@@ -1613,13 +1859,14 @@
             if (later === 'number') s.number = null;
             if (later !== 'unit') s.typed[later] = '';
             if (later === 'number') s.numbersAll = null;
+            delete s.whole[later];
             delete s.answers[later];
             delete s.asked[later];
             // a list still on its way for a step that was just dropped is not this path's answer
             s.pending[later] = (s.pending[later] || 0) + 1;
         });
         s.unitFilters = {};
-        delete asking.units;
+        s.unitAsking = freshAsking();
         state.answers.steps.list = null;
         state.answers.steps.property = null;
         renderAnswer();
@@ -1729,6 +1976,15 @@
         </div>`;
     }
 
+    /** A unit list's own words in the answer: what there is, and what is left to do with it — the questions are in the form. */
+    function unitListHead(list, rows, data) {
+        const narrowed = narrowedBy(list).length;
+        if (!rows.length && narrowed) return '<b>No property at this number has that</b><p>Nothing there carries what was answered. Change an answer in the form.</p>';
+        if (!listOf(data.choices).length && rows.length === 1) return `<b>${narrowed ? 'The one property that fits' : 'The one property at this number'}</b><p>Pick it to read it.</p>`;
+        return `<b>The properties at this number${narrowed ? ', narrowed' : ''}</b><p>Every one is a property the cadastre records: homes first. ${listOf(data.choices).length
+            ? 'Answer the questions in the form to narrow them, or pick yours here.' : 'Nothing else tells them apart: pick yours here.'}</p>`;
+    }
+
     function candidates(answer) {
         const list = answer.list;
         if (list.pending) return `<div class="cad-card cad-candidates"><p class="cad-muted">${icon('fa-solid fa-circle-notch fa-spin')} Searching…</p></div>`;
@@ -1740,17 +1996,17 @@
         const rows = list.source === 'units' ? listOf(data.options) : listOf(data.candidates);
         const single = rows.length === 1 && !data.truncated;
         const match = list.source === 'units' ? null
+            : data.match === 'building' && narrowedBy(list).length ? { ...MATCHES.building, text: single
+                ? 'The street and number matched; the floor, door or staircase sent fits none of its properties exactly: this is the closest.'
+                : 'The street and number matched; the floor, door or staircase sent fits none of its properties exactly: here are the closest, the most probable first. The questions below narrow them.' }
             : data.match === 'building' && single ? { ...MATCHES.building, tone: 'is-ok', title: 'Found the building — it holds one property', text: 'The street and number matched, and the cadastre records one property there.' }
-            : data.match === 'building' && narrowedBy(list).length ? { ...MATCHES.building, text: 'The street and number matched; the floor, door or staircase sent fits none of its properties exactly: here are the closest, the most probable first. The questions below narrow them.' }
             : data.match === 'none' && !isProduction() ? { ...MATCHES.none, text: `A sandbox application only finds its one invented building — ${SANDBOX.label}. An empty answer is an answer, not an error: your form lets the person type the data.` }
             : MATCHES[data.match] || { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: data.match, text: '' };
         const head = match ? `<div class="cad-match ${match.tone}">
                 ${icon(match.icon)}
                 <div><b>${esc(match.title)}</b><p>${esc(match.text)}</p></div>
                 <code class="cad-match-code cad-tech">match: ${esc(data.match)}</code>
-            </div>` : `<div class="cad-match is-info">${icon('fa-solid fa-door-open')}<div>${rows.length || !narrowedBy(list).length
-                ? `<b>The properties at this number${narrowedBy(list).length ? ', narrowed' : ''}</b><p>Every one is a property the cadastre records: homes first. Say the staircase, floor or door in the form to narrow them, or pick yours here.</p>`
-                : '<b>No property at this number has that</b><p>Nothing there carries what was answered. Change an answer in the form.</p>'}</div></div>`;
+            </div>` : `<div class="cad-match is-info">${icon('fa-solid fa-door-open')}<div>${unitListHead(list, rows, data)}</div></div>`;
         const count = `<div class="cad-meta"><span class="cad-count">${rows.length} of ${data.total ?? rows.length}</span>${data.truncated ? '<span class="rk-tag is-warn" title="There are more than the limit lets through: say the floor or the door, or raise the limit">more than shown</span>' : ''}<span class="cad-tech">${requestIdChip(entry, { quiet: true })}</span></div>`;
         const chosen = answer.property?.candidate?.cadastral_reference;
         const items = rows.map((row, i) => {
@@ -2273,11 +2529,13 @@
             return;
         }
         if (data.candidate !== undefined) { choose(Number(data.candidate)); return; }
-        if (data.unnarrow) { narrow(data.unnarrow, ''); return; }
-        if (data.qPick) { narrow(data.qPick, data.value); return; }
-        if (data.qSkip) { skipQuestion(data.qSkip, true, target.closest('[data-questions]')); return; }
-        if (data.qUnskip) { skipQuestion(data.qUnskip, false, target.closest('[data-questions]')); return; }
-        if (data.qTyped) { askAsTyped(data.qTyped); return; }
+        // `detail` is 0 when a click comes from the keyboard: the focus then goes on to what comes next
+        const typedIn = { focus: event.detail === 0 };
+        if (data.unnarrow) { narrow(data.unnarrow, '', typedIn); return; }
+        if (data.qPick) { narrow(data.qPick, data.value, typedIn); return; }
+        if (data.qSkip) { skipQuestion(data.qSkip, true, target.closest('[data-questions]'), typedIn); return; }
+        if (data.qUnskip) { skipQuestion(data.qUnskip, false, target.closest('[data-questions]'), typedIn); return; }
+        if (data.qTyped) { askAsTyped(data.qTyped, typedIn); return; }
         if (data.entryJson) { const entry = entryByN(data.entryJson); if (entry) R.showJson(entry.data, { name: `${entry.status || 'ERR'} · ${entry.method} ${entry.path.replace(API, '')}`, note: entry.network || 'No body' }); return; }
         if (data.entryRequest) { const entry = entryByN(data.entryRequest); if (entry) showRequest({ method: entry.method, url: entry.url, body: entry.body, language: entry.language }, entry.label); return; }
         if (data.entryReport) { const entry = entryByN(data.entryReport); if (entry) openFeedback(entry, data.reference); return; }
@@ -2302,9 +2560,11 @@
         if (data.pick) { pick(data.pick, Number(data.i)); return; }
         if (data.stepChange) { changeStep(data.stepChange); return; }
         if (data.stepsToSearch !== undefined) { stepsToSearch(); return; }
+        if (data.stepAll) { listAll(data.stepAll); return; }
         if (data.stepHint) {
             const key = data.stepHint;
-            const { value } = stepHint(key);
+            const value = stepHint(key)?.value;
+            if (!value) return;
             if (key === 'postal') { const input = $('[data-postal-form] input'); if (input) { input.value = value; commitPostal(value); } return; }
             const input = $(`[data-step-input="${key}"]`);
             if (input) { input.value = value; typed(key, value); input.focus(); }

@@ -351,12 +351,17 @@ body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-b
 .cad-step-sub { font-size: 11px; font-weight: 500; color: var(--cad-muted); }
 .cad-step-pointer { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; font-weight: 500; line-height: 1.55; color: var(--cad-ink-2); }
 .cad-step-pointer > i { margin-top: 3px; }
+.cad-step-pointer > span { min-width: 0; overflow-wrap: anywhere; }
 .cad-step-pointer i { color: var(--primary, #00a76f); }
 .cad-step-off { display: flex; gap: 10px; font-size: 12px; font-weight: 500; line-height: 1.6; color: var(--cad-ink-2); }
 .cad-step-off > i { flex-shrink: 0; margin-top: 4px; color: #d97706; }
 .cad-step-off b { color: var(--cad-ink); font-weight: 800; }
 .cad-step-off-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
 .cad-all-regions { align-self: flex-start; margin-top: 10px; }
+/* The way to a name's whole list, with what the request is beside it for whoever reads the API details. */
+.cad-step-all { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--cad-muted); }
+.cad-step-all code { padding: 1px 5px; border-radius: 5px; background: rgba(15, 23, 42, 0.06); font-size: 0.92em; }
+.cad-step-options .cad-muted b { font-weight: 700; color: var(--cad-ink); }
 .cad-option .cad-loose { flex-shrink: 0; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--cad-muted); }
 .cad-unit { font-weight: 600; color: var(--cad-ink-2); }
 .cad-options { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
@@ -617,16 +622,21 @@ body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-b
 .cad-q { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; }
 .cad-q > i { flex-shrink: 0; width: 13px; font-size: 10px; text-align: center; color: var(--cad-faint); }
 .cad-q.is-done > i { color: var(--primary, #00a76f); }
+.cad-q.is-done > b { font-weight: 700; color: var(--cad-ink); }
 .cad-q-name { font-size: 12px; font-weight: 800; color: var(--cad-ink); }
 .cad-q.is-pending .cad-q-name, .cad-q.is-skipped .cad-q-name { color: var(--cad-faint); }
 .cad-q > b { min-width: 0; font-size: 12px; font-weight: 600; color: var(--cad-ink-2); overflow-wrap: anywhere; }
 .cad-q small { font-size: 11px; font-weight: 500; color: var(--cad-muted); }
 .cad-q.is-pending small, .cad-q.is-skipped small { color: var(--cad-faint); }
-.cad-q code { font-size: 9.5px; font-weight: 600; color: var(--cad-faint); }
+.cad-q code { min-width: 0; font-size: 9.5px; font-weight: 600; color: var(--cad-faint); overflow-wrap: anywhere; }
 .cad-q > .cad-link-btn { margin-left: auto; }
 .cad-q.is-open { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 2px 0 2px 14px; border-left: 3px solid var(--primary, #00a76f); }
 .cad-q.is-open > .cad-link-btn { margin-left: 0; align-self: flex-start; }
 .cad-q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; }
+.cad-q-head small { min-width: 0; overflow-wrap: anywhere; }
+/* The open question is brought into view after an answer: clear of the page's sticky head. */
+.cad-q.is-open { scroll-margin: 160px 0 14px; }
+.cad-q-note { font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--cad-muted); }
 .cad-options.is-values { flex-direction: row; flex-wrap: wrap; gap: 6px; max-height: 200px; }
 .cad-option.is-value { width: auto; max-width: 100%; gap: 8px; padding: 7px 8px 7px 12px; }
 .cad-option.is-value b { flex: 0 1 auto; }
