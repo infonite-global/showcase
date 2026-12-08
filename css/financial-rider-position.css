@@ -283,3 +283,28 @@
     .frp-mv-bar { flex-wrap: wrap; }
 }
 
+
+/* The greeting's way to the profile: the avatar opens it too, but a reader rarely tries the avatar.
+   A pill in the theme's colour that breathes and catches the light now and then, so it reads as
+   something to press; whoever asks the system for less motion gets the pill alone. */
+.frp-hello { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.frp-view-profile { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 5px; border-radius: 9999px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.30); transition: transform 180ms, box-shadow 180ms;
+    animation: frp-profile-breathe 2.6s ease-out infinite; }
+.frp-view-profile-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 9999px; background: rgba(255, 255, 255, 0.22); font-size: 11px; }
+.frp-view-profile > .fa-arrow-right { font-size: 10px; transition: transform 180ms; }
+/* the glint that crosses it */
+.frp-view-profile::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.38) 50%, transparent 70%); transform: translateX(-120%); animation: frp-profile-glint 4.2s ease-in-out 1s infinite; }
+.frp-view-profile:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(var(--primary-rgb), 0.38); animation-play-state: paused; }
+.frp-view-profile:hover > .fa-arrow-right { transform: translateX(3px); }
+.frp-view-profile:active { transform: scale(0.97); }
+.frp-view-profile:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@keyframes frp-profile-breathe {
+    0% { box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.30), 0 0 0 0 rgba(var(--primary-rgb), 0.45); }
+    70%, 100% { box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.30), 0 0 0 10px rgba(var(--primary-rgb), 0); }
+}
+@keyframes frp-profile-glint { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) {
+    .frp-view-profile, .frp-view-profile::before { animation: none; }
+    .frp-view-profile::before { display: none; }
+}

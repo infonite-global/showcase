@@ -280,6 +280,9 @@
             slot.textContent = n ? String(n) : '';
             slot.closest('.rk-rail-item')?.classList.toggle('is-empty', !n);
         });
+        // the profile has an entry of its own (beside the avatar) only when a bank returned one
+        const hasProfile = !!profile();
+        document.querySelectorAll('[data-profile-entry]').forEach(entry => { entry.style.display = hasProfile ? '' : 'none'; });
         // the pension plans have an entry only when the session read one
         const pensions = document.getElementById('nav-pensions');
         if (pensions) {
@@ -420,7 +423,10 @@
                 <header class="rk-head">
                     <div class="min-w-0">
                         <span class="rk-eyebrow">Global position</span>
-                        <h2 class="rk-title">${person ? `Hello, ${esc(titleCase(person.name))}` : 'Global position'}</h2>
+                        <div class="frp-hello">
+                            <h2 class="rk-title">${person ? `Hello, ${esc(titleCase(person.name))}` : 'Global position'}</h2>
+                            ${person ? `<button type="button" class="frp-view-profile" onclick="FRP.openProfile()"><span class="frp-view-profile-icon"><i class="fa-solid fa-id-card"></i></span><span>View profile</span><i class="fa-solid fa-arrow-right"></i></button>` : ''}
+                        </div>
                         <p class="rk-sub">${plural(banks.length, 'bank', 'banks')} connected in this session, and what each of them holds.</p>
                     </div>
                 </header>

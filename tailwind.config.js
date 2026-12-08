@@ -22,6 +22,6 @@ const statusColours = [...new Set(
 )];
 
 module.exports = {
-    content: ['./index.html', './setup.html', './flows/**/*.html', './js/**/*.js'],
+    content: ['./index.html', './setup.html', './flows/**/*.html', './apis/**/*.html', './js/**/*.js'],
     safelist: statusColours.flatMap(colour => [`border-${colour}-500/20`, `bg-${colour}-50`, `text-${colour}-600`]),
 };

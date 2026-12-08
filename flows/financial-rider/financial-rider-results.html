@@ -15,7 +15,7 @@
 <link href="../../css/glass.css" rel="stylesheet">
 <link href="../../css/offline.css?v=1" rel="stylesheet">
 <link href="../../css/results-kit.css?v=7" rel="stylesheet">
-<link href="../../css/financial-rider-position.css?v=21" rel="stylesheet">
+<link href="../../css/financial-rider-position.css?v=22" rel="stylesheet">
 <link href="../../css/results-rail.css?v=4" rel="stylesheet">
 <style>
       /* Material 3 Design Tokens */
@@ -250,6 +250,10 @@
               <button type="button" onclick="switchDashboardView('investments')" id="nav-investments" class="dashboard-nav-btn rk-rail-item"><i class="fa-solid fa-chart-line"></i><span>Investments</span><em data-count="investments"></em></button>
               <button type="button" onclick="switchDashboardView('pensions')" id="nav-pensions" class="dashboard-nav-btn rk-rail-item" style="display: none"><i class="fa-solid fa-umbrella"></i><span>Pension Plans</span><em data-count="pensions"></em></button>
               <button type="button" onclick="switchDashboardView('direct_debits')" id="nav-direct_debits" class="dashboard-nav-btn rk-rail-item"><i class="fa-solid fa-money-bill-transfer"></i><span>Direct Debits</span><em data-count="direct_debits"></em></button>
+              <!-- the person's profile: it also opens from their avatar; here it is where a reader looks for it.
+                   Shown only when a bank returned a profile (js/financial-rider-position.js) -->
+              <span class="rk-rail-rule" aria-hidden="true" data-profile-entry style="display: none"></span>
+              <button type="button" onclick="switchDashboardView('customer')" id="nav-customer" class="dashboard-nav-btn rk-rail-item" data-profile-entry style="display: none"><i class="fa-solid fa-id-card"></i><span>Personal profile</span><i class="fa-solid fa-arrow-up-right-from-square rk-rail-mark"></i></button>
               <span class="rk-rail-rule" aria-hidden="true"></span>
               <span class="rk-rail-label">Session</span>
               <button type="button" onclick="switchDashboardView('audit')" id="nav-audit" class="dashboard-nav-btn rk-rail-item"><i class="fa-solid fa-shield-halved"></i><span>Consent &amp; Audit</span></button>
@@ -355,7 +359,7 @@
 </div>
 </div>
 <script src="../../js/theme.js?v=6"></script>
-<script src="../../js/config.js?v=17"></script>
+<script src="../../js/config.js?v=18"></script>
 <script src="../../js/status.js"></script>
 <script src="../../js/features.js?v=6"></script>
 <script src="../../js/nav-banner.js?v=10"></script>
@@ -363,7 +367,7 @@
 <script src="../../js/financial-rider-entities.js?v=4"></script>
 <script src="../../js/results-kit.js?v=10"></script>
 <script src="../../js/session-launcher.js?v=2"></script>
-<script src="../../js/financial-rider-position.js?v=24"></script>
+<script src="../../js/financial-rider-position.js?v=25"></script>
 <script>
     let pollTimer = null;
     let configObj = null;

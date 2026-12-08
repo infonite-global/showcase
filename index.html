@@ -298,6 +298,20 @@
       .usecase-go i { transition: transform 150ms; }
       .usecase:hover .usecase-go i { transform: translateX(3px); }
 
+      /* The APIs, under the flows: one row per API, on the page's ground (apis/) */
+      .apis-row { margin-top: 44px; }
+      .apis-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 14px; }
+      .apis-head h2 { margin: 0; font-size: 20px; font-weight: 700; color: #0f172a; }
+      .apis-head p { margin: 0; font-size: 13px; color: #64748b; }
+      .api-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 20px 24px; border-radius: 22px; background: #fff; transition: border-color 150ms, box-shadow 150ms, transform 150ms; }
+      .api-card:hover, .api-card:focus-visible { border-color: var(--primary); box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08); transform: translateY(-2px); outline: none; }
+      .api-card-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px; background: var(--primary-container); color: var(--primary); font-size: 18px; }
+      .api-card-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px; min-width: 0; }
+      .api-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: 'Outfit', sans-serif; font-size: 17px; font-weight: 700; color: #0f172a; }
+      .api-card-badge { padding: 3px 8px; border-radius: 8px; background: #f1f5f9; color: #64748b; font-family: 'Inter', sans-serif; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.14em; }
+      .api-card-desc { font-size: 12.5px; line-height: 1.55; color: #64748b; }
+      .api-card:hover .usecase-go i { transform: translateX(3px); }
+
       /* Side by side from a tablet up: the trunk comes down from the flow, a branch runs across their tops and a twig drops into each */
       @media (min-width: 768px) {
         .flow-cases { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding-left: 0; padding-top: 26px; }
@@ -673,6 +687,22 @@
   </a>
 </div>
 </div>
+<!-- The APIs a client's backend calls with no widget in between, each with a page to try it end to
+     end. Under the flows, on the page's own ground. -->
+<div class="apis-row">
+  <div class="apis-head">
+    <h2>APIs</h2>
+    <p>Server to server, tried end to end with the current environment</p>
+  </div>
+  <a class="glass-panel api-card" id="cadastreApiCard" href="apis/cadastre.html">
+    <span class="api-card-icon"><i class="fa-solid fa-map-location-dot"></i></span>
+    <span class="api-card-text">
+      <span class="api-card-title">Cadastre API <span class="api-card-badge">Coming soon</span></span>
+      <span class="api-card-desc">Any Spanish property by its address or its cadastral reference — an address form, a reference, or narrowing step by step — down to the one your user picks, read with its pieces, its building and its source.</span>
+    </span>
+    <span class="usecase-go">Try it <i class="fa-solid fa-arrow-right"></i></span>
+  </a>
+</div>
 </div>
 </div>
 </div></div>
@@ -818,7 +848,7 @@
 </div>
 </div>
 <script src="js/theme.js?v=6"></script>
-<script src="js/config.js?v=17"></script>
+<script src="js/config.js?v=18"></script>
 <script src="js/rider.js?v=1"></script>
 <script src="js/nav-banner.js?v=8"></script>
 <script>

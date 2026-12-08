@@ -421,12 +421,24 @@ function sanitizeEnding(ending) {
     return clean;
 }
 
+/**
+ * The Cadastre API's host typed for an environment (apis/cadastre.html): an http(s) origin and at
+ * most a path, nothing else. Production's is fixed and never kept, so a link only carries another host's.
+ */
+function sanitizeCadastreUrl(url) {
+    const text = typeof url === 'string' ? url.trim().slice(0, 2048) : '';
+    if (!/^https?:\/\/[^\s?#]+$/i.test(text)) return '';
+    try { new URL(text); return text.replace(/\/+$/, ''); } catch (e) { return ''; }
+}
+
 function sanitizeFlowSettings(raw) {
     const out = {};
     ENDING_FLOWS.forEach(flow => {
         const ending = sanitizeEnding(raw && raw[flow] && raw[flow].ending);
         if (ending) out[flow] = { ending };
     });
+    const cadastreUrl = sanitizeCadastreUrl(raw && raw.cadastre && raw.cadastre.url);
+    if (cadastreUrl) out.cadastre = { url: cadastreUrl };
     const selection = raw && raw['financial-rider'] && raw['financial-rider'].selection;
     if (!selection || typeof selection !== 'object') return out;
     const clean = {};
@@ -1339,6 +1351,9 @@ window.exportActiveConfigUrl = function() {
         const kept = { ...(flow === 'financial-rider' && selection ? { selection } : {}), ...(ending ? { ending } : {}) };
         if (Object.keys(kept).length) fs[flow] = kept;
     });
+    // and the Cadastre API's host, when one was typed for it (apis/cadastre.html)
+    const cadastreUrl = sanitizeCadastreUrl(getFlowSettings('cadastre', config).url);
+    if (cadastreUrl && payload.ht !== 'production') fs.cadastre = { url: cadastreUrl };
     if (Object.keys(fs).length) payload.fs = fs;
     
     const encoded = btoa(JSON.stringify(payload));
