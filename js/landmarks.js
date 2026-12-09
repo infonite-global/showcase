@@ -22,13 +22,14 @@ export const FLOOR = 3;
 const DATA = new URL('../data/landmarks/', import.meta.url);
 
 export async function index() {
-    const response = await fetch(new URL('index.json', DATA));
+    // revalidated every time: the set changes when the landmarks are regenerated, the page does not
+    const response = await fetch(new URL('index.json', DATA), { cache: 'no-cache' });
     if (!response.ok) throw new Error(`landmarks index: ${response.status}`);
     return response.json();
 }
 
 export async function get(id) {
-    const response = await fetch(new URL(`${encodeURIComponent(id)}.json`, DATA));
+    const response = await fetch(new URL(`${encodeURIComponent(id)}.json`, DATA), { cache: 'no-cache' });
     if (!response.ok) throw new Error(`landmark ${id}: ${response.status}`);
     return response.json();
 }

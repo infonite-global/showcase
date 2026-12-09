@@ -43,7 +43,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { USES, useKey, useOf } from './use-colours.js';
+import { USE_ORDER, useKey, useOf, cssOf } from './use-colours.js';
 
 // ---------------------------------------------------------------- the sandbox's building, drawn by hand
 
@@ -751,8 +751,8 @@ function start() {
             </aside>
             <div class="cadb-legend">
                 <span><b class="is-chosen"></b>The property chosen</span>
-                ${[...new Set(meshes.map(m => m.userData.use).filter(Boolean))].sort((a, b) => Object.keys(USES).indexOf(a) - Object.keys(USES).indexOf(b))
-                    .map(use => `<span><b style="background:#${useOf(use)[1].toString(16).padStart(6, '0')}"></b>${esc(useOf(use)[0])}</span>`).join('')}
+                ${[...new Set(meshes.map(m => m.userData.use).filter(Boolean))].sort((a, b) => USE_ORDER.indexOf(a) - USE_ORDER.indexOf(b))
+                    .map(use => `<span><b style="background:${cssOf(useOf(use)[1])}"></b>${esc(useOf(use)[0])}</span>`).join('')}
                 ${meshes.some(m => !m.userData.use) ? `<span><b style="background:#e2e8f0"></b>${esc(cap(SCENE.shared))}</span>` : ''}
                 ${meshes.some(m => m.userData.level < 0 && !m.userData.use) ? '<span><b style="background:#c9d3df"></b>Below ground</span>' : ''}
                 ${SCENE.neighbours.length ? `<span><b class="is-line"></b>${esc(SCENE.neighboursLabel || 'Neighbours, invented too')}</span>` : ''}

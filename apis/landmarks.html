@@ -57,7 +57,8 @@
 <script src="../js/config.js?v=18"></script>
 <script src="../js/nav-banner.js?v=10"></script>
 <script type="module">
-import { index, get, mount, useOf, FLOOR } from '../js/landmarks.js?v=2';
+import { index, get, mount, useOf, FLOOR } from '../js/landmarks.js?v=4';
+import { cssOf } from '../js/use-colours.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -94,7 +95,7 @@ async function open(id) {
     layout.forEach(f => f.units.forEach(u => { const [label, colour] = useOf(u.use); uses.set(label, colour); }));
     const legend = $('#lmk-legend');
     legend.hidden = !uses.size;
-    legend.innerHTML = [...uses].map(([label, colour]) => `<span><i style="background:#${colour.toString(16).padStart(6, '0')}"></i>${esc(label)}</span>`).join('');
+    legend.innerHTML = [...uses].map(([label, colour]) => `<span><i style="background:${cssOf(colour)}"></i>${esc(label)}</span>`).join('');
     $('#lmk-note').innerHTML = units
         ? `<b>Units as the cadastre draws them</b>, each on its floor; hover one for its use and surface. Heights are floors × ${FLOOR} m — the drawing's assumption, not the cadastre's.`
         : `<b>The outside only</b>: this cadastre does not publish where each unit sits on its floor, so none is drawn. Heights are floors × ${FLOOR} m — the drawing's assumption, not the cadastre's.`;
@@ -108,6 +109,12 @@ $('#lmk-list').addEventListener('click', (e) => { const b = e.target.closest('[d
 const wanted = () => { const id = decodeURIComponent(location.hash.slice(1)); return all.some(l => l.id === id) ? id : null; };
 window.addEventListener('hashchange', () => { const id = wanted(); if (id && id !== current) open(id); });
 open(wanted() || all[0].id);
+// the unit colours follow the application's theme (js/use-colours.js): another app, the same landmark drawn again
+let primary = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+new MutationObserver(() => {
+    const now = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+    if (now !== primary) { primary = now; if (current) open(current); }
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 </script>
 </body>
 </html>

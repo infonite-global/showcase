@@ -4,23 +4,6 @@
  "floor_height": 3,
  "landmarks": [
   {
-   "id": "alcazar-segovia",
-   "name": "Alcázar de Segovia",
-   "place": "Segovia",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -4.1325154,
-     40.9525102
-    ]
-   },
-   "has_layout": true,
-   "units": 11,
-   "floors_above_ground": 3,
-   "year_built": 1600
-  },
-  {
    "id": "alcazar-toledo",
    "name": "Alcázar de Toledo",
    "place": "Toledo",
@@ -36,57 +19,6 @@
    "units": 0,
    "floors_above_ground": 7,
    "year_built": 1900
-  },
-  {
-   "id": "auditorio-tenerife",
-   "name": "Auditorio de Tenerife",
-   "place": "Santa Cruz de Tenerife",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -16.2509068,
-     28.4559909
-    ]
-   },
-   "has_layout": true,
-   "units": 18,
-   "floors_above_ground": 6,
-   "year_built": 2005
-  },
-  {
-   "id": "pilar",
-   "name": "Basílica del Pilar",
-   "place": "Zaragoza",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -0.8785238,
-     41.6567719
-    ]
-   },
-   "has_layout": true,
-   "units": 6,
-   "floors_above_ground": 8,
-   "year_built": 1675
-  },
-  {
-   "id": "casa-batllo",
-   "name": "Casa Batlló",
-   "place": "Barcelona",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     2.1647549,
-     41.3915341
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 7,
-   "year_built": 1904
   },
   {
    "id": "casa-mila",
@@ -106,108 +38,6 @@
    "year_built": 1910
   },
   {
-   "id": "catedral-salamanca",
-   "name": "Catedral Nueva de Salamanca",
-   "place": "Salamanca",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -5.666054,
-     40.9606437
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 10,
-   "year_built": 1650
-  },
-  {
-   "id": "catedral-burgos",
-   "name": "Catedral de Burgos",
-   "place": "Burgos",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -3.7043089,
-     42.3407263
-    ]
-   },
-   "has_layout": true,
-   "units": 2,
-   "floors_above_ground": 2,
-   "year_built": 1749
-  },
-  {
-   "id": "catedral-leon",
-   "name": "Catedral de León",
-   "place": "León",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -5.5667296,
-     42.599669
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 4,
-   "year_built": 1800
-  },
-  {
-   "id": "seu-mallorca",
-   "name": "Catedral de Mallorca",
-   "place": "Palma",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     2.6483174,
-     39.5674708
-    ]
-   },
-   "has_layout": true,
-   "units": 9,
-   "floors_above_ground": 4,
-   "year_built": 1600
-  },
-  {
-   "id": "catedral-malaga",
-   "name": "Catedral de Málaga",
-   "place": "Málaga",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -4.41944,
-     36.7201519
-    ]
-   },
-   "has_layout": true,
-   "units": 4,
-   "floors_above_ground": 1,
-   "year_built": 1782
-  },
-  {
-   "id": "catedral-santiago",
-   "name": "Catedral de Santiago de Compostela",
-   "place": "Santiago de Compostela",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -8.5447252,
-     42.8805335
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 5,
-   "year_built": 1000
-  },
-  {
    "id": "capitol",
    "name": "Edificio Capitol",
    "place": "Madrid",
@@ -225,191 +55,140 @@
    "year_built": 1931
   },
   {
-   "id": "metropolis",
-   "name": "Edificio Metrópolis",
+   "id": "edificio-espana",
+   "name": "Edificio España",
    "place": "Madrid",
    "cadastre": "es-dgc",
    "location": {
     "type": "Point",
     "coordinates": [
-     -3.6974952,
-     40.418787
+     -3.7109533,
+     40.4241195
     ]
    },
    "has_layout": true,
-   "units": 30,
-   "floors_above_ground": 7,
-   "year_built": 1907
+   "units": 336,
+   "floors_above_ground": 30,
+   "year_built": 1953
   },
   {
-   "id": "atocha",
-   "name": "Estación de Atocha",
-   "place": "Madrid",
+   "id": "gran-hotel-bali",
+   "name": "Gran Hotel Bali",
+   "place": "Benidorm",
    "cadastre": "es-dgc",
    "location": {
     "type": "Point",
     "coordinates": [
-     -3.6913327,
-     40.4069792
-    ]
-   },
-   "has_layout": true,
-   "units": 33,
-   "floors_above_ground": 9,
-   "year_built": 1892
-  },
-  {
-   "id": "hemisferic",
-   "name": "L'Hemisfèric",
-   "place": "Valencia",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -0.3538807,
-     39.4566823
-    ]
-   },
-   "has_layout": true,
-   "units": 8,
-   "floors_above_ground": 1,
-   "year_built": 2000
-  },
-  {
-   "id": "llotja",
-   "name": "Llotja de la Seda",
-   "place": "Valencia",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -0.3783958,
-     39.474376
+     -0.1640625,
+     38.5317237
     ]
    },
    "has_layout": false,
    "units": 0,
-   "floors_above_ground": 4,
-   "year_built": 1498
+   "floors_above_ground": 48,
+   "year_built": 2002
   },
   {
-   "id": "setas",
-   "name": "Metropol Parasol",
-   "place": "Sevilla",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -5.9917883,
-     37.393402
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 2,
-   "year_built": 2011
-  },
-  {
-   "id": "mezquita",
-   "name": "Mezquita-Catedral de Córdoba",
-   "place": "Córdoba",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -4.7795302,
-     37.8790341
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 1,
-   "year_built": 1800
-  },
-  {
-   "id": "guggenheim",
-   "name": "Museo Guggenheim Bilbao",
-   "place": "Bilbao",
-   "cadastre": "es-bizkaia",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -2.9337159,
-     43.2686548
-    ]
-   },
-   "has_layout": true,
-   "units": 13,
-   "floors_above_ground": 4,
-   "year_built": 1997
-  },
-  {
-   "id": "prado",
-   "name": "Museo del Prado",
-   "place": "Madrid",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -3.6922163,
-     40.4138156
-    ]
-   },
-   "has_layout": true,
-   "units": 21,
-   "floors_above_ground": 5,
-   "year_built": 1975
-  },
-  {
-   "id": "palacio-foral-bizkaia",
-   "name": "Palacio Foral de Bizkaia",
-   "place": "Bilbao",
-   "cadastre": "es-bizkaia",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -2.932158,
-     43.2620142
-    ]
-   },
-   "has_layout": true,
-   "units": 11,
-   "floors_above_ground": 6,
-   "year_built": 1901
-  },
-  {
-   "id": "palau-musica",
-   "name": "Palau de la Música Catalana",
+   "id": "hotel-w",
+   "name": "Hotel W Barcelona",
    "place": "Barcelona",
    "cadastre": "es-dgc",
    "location": {
     "type": "Point",
     "coordinates": [
-     2.1753052,
-     41.3876328
+     2.1899425,
+     41.3684928
     ]
    },
    "has_layout": false,
    "units": 0,
-   "floors_above_ground": 5,
-   "year_built": 1908
+   "floors_above_ground": 27,
+   "year_built": 1960
   },
   {
-   "id": "plaza-espana-sevilla",
-   "name": "Plaza de España",
-   "place": "Sevilla",
+   "id": "intempo",
+   "name": "Intempo",
+   "place": "Benidorm",
    "cadastre": "es-dgc",
    "location": {
     "type": "Point",
     "coordinates": [
-     -5.9863748,
-     37.3772863
+     -0.1551441,
+     38.5380458
     ]
    },
    "has_layout": false,
    "units": 0,
-   "floors_above_ground": 3,
-   "year_built": 1929
+   "floors_above_ground": 48,
+   "year_built": 2021
+  },
+  {
+   "id": "la-vela",
+   "name": "La Vela (Ciudad BBVA)",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6639813,
+     40.5008499
+    ]
+   },
+   "has_layout": true,
+   "units": 329,
+   "floors_above_ground": 22,
+   "year_built": 2013
+  },
+  {
+   "id": "torres-kio",
+   "name": "Puerta de Europa (Torres KIO)",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6900036,
+     40.4670039
+    ]
+   },
+   "has_layout": false,
+   "units": 0,
+   "floors_above_ground": 27,
+   "year_built": 1996
+  },
+  {
+   "id": "torre-caleido",
+   "name": "Torre Caleido",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6891005,
+     40.4776668
+    ]
+   },
+   "has_layout": true,
+   "units": 206,
+   "floors_above_ground": 35,
+   "year_built": 2021
+  },
+  {
+   "id": "torre-emperador",
+   "name": "Torre Emperador Castellana",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6868214,
+     40.4791038
+    ]
+   },
+   "has_layout": true,
+   "units": 84,
+   "floors_above_ground": 57,
+   "year_built": 2007
   },
   {
    "id": "torre-glories",
@@ -444,6 +223,57 @@
    "units": 79,
    "floors_above_ground": 41,
    "year_built": 2011
+  },
+  {
+   "id": "torre-pwc",
+   "name": "Torre PwC (Torre Sacyr)",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6882228,
+     40.476321
+    ]
+   },
+   "has_layout": true,
+   "units": 133,
+   "floors_above_ground": 59,
+   "year_built": 2008
+  },
+  {
+   "id": "torre-cristal",
+   "name": "Torre de Cristal",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6875093,
+     40.4782082
+    ]
+   },
+   "has_layout": true,
+   "units": 197,
+   "floors_above_ground": 53,
+   "year_built": 2009
+  },
+  {
+   "id": "torre-madrid",
+   "name": "Torre de Madrid",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.7123797,
+     40.4244745
+    ]
+   },
+   "has_layout": false,
+   "units": 0,
+   "floors_above_ground": 42,
+   "year_built": 1958
   }
  ]
 }
