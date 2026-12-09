@@ -1,0 +1,157 @@
+/*
+ * cadastre-building.css — the hero of the Cadastre API page and its 3D building
+ * (apis/cadastre.html `#cadb`, js/cadastre-building.js). Class prefix `cadb-`.
+ *
+ * The hero starts at the top edge of the page, under the sticky head, which floats over it as glass:
+ * `--cad-head-h` is the head's height, measured by js/cadastre.js. What it does is said in words on
+ * the left; the building turns on the right. It works with no script at all: the words over the
+ * ground. Once the 3D is running the slot carries `is-live` and the button to expand shows.
+ *
+ * `.cadb-stage.is-corner` is the same stage as a small window in the window's corner, while a property
+ * of the building is on screen further down the page and the hero is not.
+ *
+ * Expanded (`.cadb-stage.is-open`) the stage leaves the slot and fills the window, over everything,
+ * and the controls drawn into `.cadb-chrome` show. The slot keeps its height, so the page under it
+ * does not move.
+ */
+
+.cadb-slot { --cad-head-h: 104px; --cadb-ground: #eef2f6; position: relative; width: 100%; height: calc(var(--cad-head-h) + clamp(380px, 50vh, 500px)); margin-top: calc(-1 * var(--cad-head-h)); }
+/* a layer of its own under the head and the facts — and, once open, over the whole page: the slot must not be one, or the open stage could not leave it */
+.cadb-stage { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: linear-gradient(180deg, #e3eaf1 0%, var(--cadb-ground) 55%, #f8fafc 100%); }
+.cadb-canvas { position: absolute; inset: 0; display: block; outline: none; }
+.cadb-labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+/* the words stay readable over the building, and the ground melts into the page */
+.cadb-stage::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(238, 242, 246, 0.96) 0%, rgba(238, 242, 246, 0.82) 26%, rgba(238, 242, 246, 0) 56%); }
+.cadb-stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 96px; z-index: 1; pointer-events: none; background: linear-gradient(0deg, #f8fafc 8%, rgba(248, 250, 252, 0)); }
+
+/* ---- the hero's words ---- */
+.cadb-pitch { position: absolute; z-index: 3; left: 0; right: 0; top: var(--cad-head-h); bottom: 0; display: flex; align-items: center; max-width: 1440px; margin: 0 auto; padding: 0 20px 76px; pointer-events: none; }
+@media (min-width: 768px) { .cadb-pitch { padding: 0 36px 76px; } }
+.cadb-pitch-text { max-width: 480px; pointer-events: auto; }
+.cadb-pitch-text h2 { margin-top: 10px; font-size: 40px; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; color: #0f172a; }
+.cadb-pitch-text p { margin-top: 14px; font-size: 15px; font-weight: 500; line-height: 1.6; color: #334155; }
+.cadb-eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.14em; color: #94a3b8; }
+.cadb-eyebrow i { color: var(--primary, #00a76f); }
+
+/* what the building is, and the way into the whole view */
+.cadb-foot { position: absolute; z-index: 3; right: 20px; bottom: 66px; display: none; align-items: center; gap: 8px; }
+@media (min-width: 768px) { .cadb-foot { right: 36px; } }
+.cadb-slot.is-live .cadb-foot { display: flex; }
+.cadb-caption { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9999px; background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(15, 23, 42, 0.07); backdrop-filter: blur(8px); font-size: 11px; font-weight: 600; color: #64748b; white-space: nowrap; }
+.cadb-caption i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary, #00a76f); }
+.cadb-caption b { font-weight: 800; color: #334155; }
+.cadb-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); font: inherit; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #334155; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); transition: transform 150ms, background 150ms, border-color 150ms; }
+.cadb-btn:hover { background: #fff; border-color: #cbd5e1; transform: translateY(-1px); }
+.cadb-btn[aria-pressed="true"] { background: #0f172a; border-color: #0f172a; color: #fff; }
+.cadb-btn.is-open-button { background: #0f172a; border-color: #0f172a; color: #fff; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22); }
+.cadb-btn.is-open-button:hover { background: #1e293b; }
+
+/* ---- in the scene ---- */
+.cadb-tag { padding: 6px 10px; border-radius: 9999px; background: #0f172a; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25); transform: translateY(-14px); }
+.cadb-tag small { margin-left: 4px; font-weight: 500; opacity: 0.75; }
+.cadb-tip { position: absolute; z-index: 6; display: none; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: #fff; border: 1px solid rgba(15, 23, 42, 0.08); font-size: 11px; font-weight: 600; color: #334155; white-space: nowrap; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1); }
+.cadb-cardinal { padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.75); font-family: 'Outfit', sans-serif; font-size: 11px; font-weight: 800; color: #64748b; }
+.cadb-cardinal.is-main { font-size: 14px; color: #334155; }
+.cadb-cardinal.is-north { background: #e11d48; color: #fff; }
+.cadb-ring { font-size: 9.5px; font-weight: 700; color: #94a3b8; }
+.cadb-sun-tag { padding: 2px 7px; border-radius: 9999px; background: #fffbeb; border: 1px solid #fde68a; font-size: 10px; font-weight: 800; color: #b45309; white-space: nowrap; }
+
+/* ---- in the window's corner: the building follows a property read further down the page ---- */
+.cadb-corner { display: none; }
+.cadb-stage.is-corner { position: fixed; inset: auto 20px 20px auto; z-index: 90; width: min(400px, calc(100vw - 24px)); height: 280px; border-radius: 22px; border: 1px solid rgba(15, 23, 42, 0.08); background: linear-gradient(180deg, #e3eaf1 0%, #f4f7fa 100%); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.06); cursor: pointer; animation: cadb-corner-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes cadb-corner-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+.cadb-stage.is-corner::before, .cadb-stage.is-corner::after { display: none; }
+.cadb-stage.is-corner .cadb-pitch, .cadb-stage.is-corner .cadb-foot { display: none; }
+.cadb-stage.is-corner .cadb-corner { position: absolute; z-index: 4; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.cadb-corner span { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; padding: 6px 10px; border-radius: 9999px; background: rgba(255, 255, 255, 0.82); border: 1px solid rgba(15, 23, 42, 0.07); backdrop-filter: blur(8px); font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #64748b; white-space: nowrap; }
+.cadb-corner span i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary, #00a76f); }
+.cadb-corner button { pointer-events: auto; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); font-size: 11px; color: #334155; cursor: pointer; transition: transform 150ms, background 150ms; }
+.cadb-corner button:hover { background: #fff; transform: translateY(-1px); }
+.cadb-stage.is-corner .cadb-tag { font-size: 10px; padding: 5px 9px; }
+.cadb-stage.is-corner .cadb-tag small { display: none; }
+
+/* ---- expanded: the whole window ---- */
+.cadb-chrome { display: none; }
+html.cadb-locked { overflow: hidden; }
+.cadb-stage.is-open { position: fixed; inset: 0; z-index: 2000; background: var(--cadb-sky, #eef2f6); animation: cadb-in 260ms ease-out; }
+@keyframes cadb-in { from { opacity: 0.4; } to { opacity: 1; } }
+.cadb-stage.is-open::before, .cadb-stage.is-open::after { display: none; }
+.cadb-stage.is-open .cadb-pitch, .cadb-stage.is-open .cadb-foot { display: none; }
+.cadb-stage.is-open .cadb-chrome { display: block; position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.cadb-chrome > * { pointer-events: auto; }
+.cadb-chrome .cadb-top { pointer-events: none; }
+.cadb-chrome .cadb-top > * { pointer-events: auto; }
+
+.cadb-top { position: absolute; top: 18px; left: 20px; right: 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cadb-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cadb-id b { margin-top: 8px; font-family: 'Outfit', sans-serif; font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; color: #0f172a; }
+.cadb-id > span:last-child { font-size: 12px; font-weight: 500; color: #64748b; }
+.cadb-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 9999px; background: #fff; border: 1px solid rgba(15, 23, 42, 0.08); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+.cadb-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary, #00a76f); }
+.cadb-top-actions { display: flex; align-items: center; gap: 10px; }
+.cadb-compass { width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); cursor: pointer; }
+.cadb-compass svg { display: block; width: 100%; height: 100%; }
+
+.cadb-sun { position: absolute; top: 108px; left: 20px; width: 300px; padding: 12px 14px 11px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); border: 1px solid rgba(15, 23, 42, 0.08); backdrop-filter: blur(8px); }
+.cadb-sun-head { display: flex; align-items: center; gap: 6px; }
+.cadb-sun-head .cadb-eyebrow { margin-right: auto; }
+.cadb-sun-head .cadb-eyebrow i { color: #f59e0b; }
+.cadb-mini { padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(15, 23, 42, 0.08); background: #fff; font: inherit; font-size: 11px; font-weight: 700; color: #334155; cursor: pointer; }
+.cadb-mini.is-play { width: 28px; padding: 4px 0; text-align: center; font-size: 10px; }
+select.cadb-mini { max-width: 96px; }
+.cadb-sun input[type=range] { width: 100%; height: 8px; margin: 12px 0 4px; border-radius: 9999px; appearance: none; -webkit-appearance: none; background: var(--cadb-track, #e2e8f0); cursor: pointer; }
+.cadb-sun input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #f59e0b; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25); }
+.cadb-sun input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #f59e0b; }
+.cadb-sun-marks { display: flex; justify-content: space-between; font-size: 10px; font-weight: 600; color: #94a3b8; }
+.cadb-sun-read { display: flex; align-items: baseline; gap: 8px; margin-top: 7px; }
+.cadb-sun-read b { font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 800; color: #0f172a; }
+.cadb-sun-read span { font-size: 11px; font-weight: 600; line-height: 1.35; color: #334155; }
+
+.cadb-panel { position: absolute; top: 88px; right: 20px; bottom: 76px; width: 310px; display: flex; flex-direction: column; min-height: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.94); border: 1px solid rgba(15, 23, 42, 0.08); backdrop-filter: blur(10px); box-shadow: 0 18px 40px rgba(15, 23, 42, 0.1); overflow: hidden; }
+.cadb-chosen { margin: 14px 14px 0; padding: 13px 15px; border-radius: 14px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.07); border: 1px solid rgba(var(--primary-rgb, 0, 167, 111), 0.25); }
+.cadb-chosen h3 { margin-top: 5px; font-size: 15px; font-weight: 800; line-height: 1.25; color: #0f172a; }
+.cadb-chosen p { margin-top: 4px; font-size: 12px; font-weight: 600; color: #334155; }
+.cadb-chosen ul { list-style: none; display: grid; gap: 5px; margin: 10px 0 0; padding: 0; }
+.cadb-chosen li { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; font-weight: 500; color: #334155; }
+.cadb-chosen li em { font-style: normal; color: #64748b; }
+.cadb-chosen code { display: block; margin-top: 8px; font-size: 10.5px; color: #64748b; }
+.cadb-units { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 12px; }
+.cadb-floor { padding: 8px 8px 2px; font-size: 9px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #94a3b8; }
+.cadb-unit { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.cadb-unit:hover { background: #f1f5f9; }
+.cadb-unit[aria-pressed="true"] { background: var(--primary, #00a76f); color: var(--primary-contrast, #fff); }
+.cadb-unit b { font-size: 12.5px; font-weight: 700; }
+.cadb-unit small { margin-left: auto; font-size: 11px; font-weight: 500; color: #64748b; white-space: nowrap; }
+.cadb-unit[aria-pressed="true"] small { color: inherit; opacity: 0.8; }
+.cadb-note { padding: 10px 16px 14px; border-top: 1px solid rgba(15, 23, 42, 0.07); font-size: 10.5px; line-height: 1.55; color: #64748b; }
+
+.cadb-legend { position: absolute; left: 20px; bottom: 18px; display: flex; flex-wrap: wrap; gap: 6px 14px; max-width: calc(100% - 660px); padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.88); border: 1px solid rgba(15, 23, 42, 0.08); backdrop-filter: blur(8px); font-size: 11px; font-weight: 600; color: #64748b; }
+.cadb-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cadb-legend b { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(15, 23, 42, 0.18); }
+.cadb-legend b.is-chosen { background: var(--primary, #00a76f); }
+.cadb-legend b.is-line { background: transparent; border-color: #94a3b8; }
+.cadb-tools { position: absolute; right: 20px; bottom: 18px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.cadb-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px 10px; border-radius: 12px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); font-size: 10px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; }
+.cadb-seg button { display: inline-flex; padding: 6px 9px; border: 0; border-radius: 9px; background: none; font: inherit; color: #334155; cursor: pointer; }
+.cadb-seg button svg { display: block; width: 16px; height: 16px; fill: currentColor; }
+.cadb-seg button[aria-pressed="true"] { background: #0f172a; color: #fff; }
+
+/* ---- a narrow window ---- */
+@media (max-width: 899px) {
+  .cadb-slot { height: calc(var(--cad-head-h) + 540px); }
+  .cadb-stage::before { background: linear-gradient(180deg, rgba(238, 242, 246, 0.94) 0%, rgba(238, 242, 246, 0.8) 34%, rgba(238, 242, 246, 0) 58%); }
+  .cadb-pitch { align-items: flex-start; padding-top: 26px; }
+  .cadb-pitch-text h2 { font-size: 30px; }
+  .cadb-pitch-text p { font-size: 14px; }
+  .cadb-caption span { display: none; }
+  .cadb-panel, .cadb-legend { display: none; }
+  .cadb-stage.is-corner { inset: auto 12px 12px auto; width: 230px; height: 180px; border-radius: 18px; }
+  .cadb-corner span { display: none; }
+  .cadb-corner button:first-of-type { margin-left: auto; }
+  .cadb-top { top: 12px; left: 12px; right: 12px; }
+  .cadb-id b { font-size: 18px; }
+  .cadb-badge span { display: none; }
+  .cadb-sun { top: 96px; left: 12px; right: 12px; width: auto; }
+  .cadb-tools { left: 12px; right: 12px; bottom: 12px; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .cadb-stage.is-open, .cadb-stage.is-corner { animation: none; } }

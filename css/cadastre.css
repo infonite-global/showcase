@@ -9,7 +9,8 @@
  * shows only while the body carries `cad-details` — the «API details» switch; an answer's JSON
  * and cURL stay beside it either way. A block on the page
  * ground is never a card, and a card never holds another: inside one, groups are set apart by a
- * hairline or a label.
+ * hairline or a label. The one exception is the pitch's facts: small flat tiles, so the
+ * explanation reads as explanation, apart from the page that works.
  */
 
 :root {
@@ -32,6 +33,13 @@ code, .is-mono { font-family: var(--cad-mono); }
 .cad-page .hidden { display: none !important; }
 
 /* ---- the head band's title row ---- */
+/* The head is no band (maintainer, 2026-12-09): only the nav pill stays, fixed to the top of the window; the title
+   and its chips sit on the hero's 3D ground like the fact cards below, and scroll away with it. The head keeps
+   the pill's room at its top (--cad-nav-dock-h, measured by js/cadastre.js) so the title starts under it. */
+.cad-nav-dock { position: fixed; top: 0; left: 0; right: 0; z-index: 60; }
+#flow-head { padding-top: var(--cad-nav-dock-h, 88px); }
+#flow-head .cad-titlebar-actions .cad-switch { padding: 7px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.92); border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+#flow-head .cad-titlebar-icon { background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
 .cad-titlebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; max-width: 1440px; margin: 0 auto; padding: 6px 16px 20px; }
 @media (min-width: 768px) { .cad-titlebar { padding: 6px 32px 20px; } }
 .cad-titlebar-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -116,15 +124,17 @@ body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-b
 .cad-inline-link { display: inline; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--primary, #00a76f); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .cad-inline-link:hover { filter: brightness(0.85); }
 
-/* ---- what it does: the pitch, on the page ground ---- */
-.cad-pitch { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 6px 4px 0; }
-@media (min-width: 1100px) { .cad-pitch { grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.7fr); gap: 36px; align-items: center; } }
-.cad-pitch-head h2 { margin-top: 6px; font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--cad-ink); }
-.cad-pitch-head p { margin-top: 10px; max-width: 560px; font-size: 14px; font-weight: 500; line-height: 1.6; color: var(--cad-ink-2); }
-.cad-pitch-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 26px; }
-@media (max-width: 620px) { .cad-pitch-facts { grid-template-columns: minmax(0, 1fr); } .cad-pitch-head h2 { font-size: 23px; } }
-.cad-pitch-facts li { display: flex; gap: 12px; min-width: 0; }
-.cad-pitch-facts li > i { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); color: var(--primary, #00a76f); font-size: 13px; }
+/* ---- what it does: the pitch, on the page ground — its facts as small flat tiles, the limit among them quieter ---- */
+/* the pitch's sentence is the hero's (css/cadastre-building.css); its facts sit lifted over the hero's lower edge */
+.cad-pitch { position: relative; z-index: 2; margin-top: -76px; padding: 0 4px 4px; }
+@media (min-width: 768px) { .cad-pitch { margin-top: -84px; } }
+.cad-pitch-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 1100px) { .cad-pitch-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
+@media (max-width: 620px) { .cad-pitch-facts { grid-template-columns: minmax(0, 1fr); } }
+.cad-pitch-facts li { display: flex; gap: 12px; min-width: 0; padding: 13px 15px; border: 1px solid var(--cad-line); border-radius: 16px; background: var(--cad-card); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.cad-pitch-facts li.is-limit { border-style: dashed; border-color: var(--cad-line-strong); background: rgba(255, 255, 255, 0.55); box-shadow: none; }
+.cad-pitch-facts li.is-limit > i { background: rgba(15, 23, 42, 0.05); color: var(--cad-muted); }
+.cad-pitch-facts li > i { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); color: var(--primary, #00a76f); font-size: 13px; }
 .cad-pitch-facts b { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--cad-faint); }
 .cad-pitch-facts p { margin-top: 3px; font-size: 12.5px; font-weight: 500; line-height: 1.55; color: var(--cad-ink-2); }
 
@@ -472,6 +482,10 @@ body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-b
 .cad-property-head { display: flex; align-items: flex-start; gap: 16px; }
 .cad-property-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 54px; height: 54px; border-radius: 18px; background: var(--primary, #00a76f); color: var(--primary-contrast, #fff); font-size: 22px; box-shadow: 0 10px 22px rgba(var(--primary-rgb, 0, 167, 111), 0.3); }
 .cad-property-title { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+/* the way from a property of the sandbox's building to its 3D view */
+.cad-see-building { margin-left: auto; flex-shrink: 0; }
+.cad-see-building i { color: var(--primary, #00a76f); }
+@media (max-width: 620px) { .cad-property-head { flex-wrap: wrap; } .cad-see-building { margin-left: 70px; } }
 .cad-property-title h2 { font-size: 21px; font-weight: 800; line-height: 1.2; color: var(--cad-ink); overflow-wrap: anywhere; }
 .cad-ref { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; max-width: 100%; padding: 3px 4px 3px 10px; border-radius: 10px; background: var(--cad-ink); color: #fff; }
 .cad-ref > span { font-size: 8.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.55); }

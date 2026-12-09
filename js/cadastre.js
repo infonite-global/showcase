@@ -1044,8 +1044,8 @@
         if (!hasApplication()) {
             box.innerHTML = `<div class="cad-card cad-empty-env">
                 <div class="cad-empty-env-icon">${icon('fa-solid fa-key')}</div>
-                <div><b>Choose an application first</b><p>This page calls the Cadastre API with an application's secret. Add an environment on the home page (the cog in the bar): a sandbox application is the one to try with — it is answered from an invented building.</p></div>
-                <a class="cad-btn is-primary" href="../index.html">${icon('fa-solid fa-gear')} Environments</a>
+                <div><b>Choose an application first</b><p>This page calls the Cadastre API with an application's secret. Add an environment with the cog in the bar: a sandbox application is the one to try with — it is answered from an invented building.</p></div>
+                <button type="button" class="cad-btn is-primary" data-environments>${icon('fa-solid fa-gear')} Environments</button>
             </div>`;
             return;
         }
@@ -1654,6 +1654,9 @@
         let options = listOf(s.answers.regions.data?.options);
         const query = R.fold(s.typed.region || '');
         if (query) options = options.filter(option => R.fold(`${option.region_code} ${option.name}`).split(/[\s/]+/).some(word => word.startsWith(query)) || option.region_code.startsWith(query));
+        // nothing starts that way: the service's answer to it written however (`q`), best first, once it is in
+        const forgiven = s.regionsForgiven;
+        if (query && !options.length && forgiven?.typed === query && forgiven.entry.ok) return listOf(forgiven.entry.data?.options);
         return [...options.filter(option => answersIn(option) !== false), ...options.filter(option => answersIn(option) === false)];
     }
 
@@ -1734,7 +1737,8 @@
         const s = state.steps;
         s.typed[key] = value;
         clearTimeout(debounced[key]);
-        if (key === 'region' || (key === 'number' && s.numbersAll)) { renderStepOptions(key); return; }
+        if (key === 'region') { renderStepOptions(key); forgivingRegions(s); return; }
+        if (key === 'number' && s.numbersAll) { renderStepOptions(key); return; }
         if (!canAsk(key)) {
             // too few letters: what an earlier, longer text found is not this text's answer
             s.pending[key] = (s.pending[key] || 0) + 1;
@@ -1759,6 +1763,25 @@
     }
 
     /** One list of options, how many there were, the answer's name and the citation its sources ask for. */
+    /**
+     * The provinces come whole, once, and what is typed filters them HERE by the start of a word. When nothing
+     * starts that way («mard»), the service is asked the same text as `q` — written however, best first —
+     * after the same pause as the other steps, and only in the `q` way of matching: one call per pause, never
+     * per keystroke, and none while the whole list already has an answer.
+     */
+    function forgivingRegions(s) {
+        const query = R.fold(s.typed.region || '');
+        if (!query || state.stepsMatch === 'starts_with' || !s.answers.regions?.ok || regionOptions().length) return;
+        if (s.regionsForgiven?.typed === query) return;
+        debounced.region = setTimeout(async () => {
+            if (state.steps !== s || R.fold(s.typed.region || '') !== query) return;
+            const entry = await call('GET', '/addresses/regions', { query: { market: MARKET, q: s.typed.region.trim() }, kind: 'step:regions', label: 'Province options, however written' });
+            if (state.steps !== s || R.fold(s.typed.region || '') !== query) return;
+            s.regionsForgiven = { typed: query, entry };
+            renderStepOptions('region');
+        }, 350);
+    }
+
     function renderStepOptions(key, { loading = false } = {}) {
         const box = document.querySelector(`[data-step-options="${key}"]`);
         if (!box) return;
@@ -2035,9 +2058,34 @@
         ['fa-solid fa-scale-balanced', 'The official source, ready to cite'],
     ];
 
+    /**
+     * What the answer on screen is about, said to the hero's building (js/cadastre-building.js): the property
+     * read, and the list it was picked from. A property READ makes the 3D view ask the shapes routes for its
+     * building (two calls, logged like every other); a list asks nothing. A building the API draws no shape for
+     * lights nothing — the 3D view never draws one it does not know. Said only when it changes.
+     */
+    let announced = null;
+    let told = '';
+    function announceProperty() {
+        const answer = hasApplication() ? state.answers[state.mode] : null;
+        const property = answer?.property?.entry?.ok ? answer.property.entry.data : null;
+        const reference = String(property?.cadastral_reference || '') || null;
+        const data = answer?.list?.entry?.ok ? answer.list.entry.data : null;
+        // a reference shared by several municipalities lists properties that have nothing to do with each other
+        const candidates = data && data.match !== 'reference-shared' ? rowsOf(answer.list) : [];
+        const key = JSON.stringify([candidates.map(row => row.cadastral_reference), reference]);
+        if (key === told) return;
+        told = key;
+        announced = { reference, property, candidates, total: data?.total ?? candidates.length };
+        document.dispatchEvent(new CustomEvent('cadastre:property', { detail: announced }));
+    }
+    /** Whether the hero's building draws a property: the way from its card to the whole 3D view. */
+    const drawnInBuilding = (reference) => !!window.InfoniteBuilding?.has(reference);
+
     function renderAnswer() {
         const box = $('#cad-answer');
         const answer = state.answers[state.mode];
+        announceProperty();
         if (!hasApplication()) { box.innerHTML = ''; return; }
         if (!answer.list) {
             const where = { steps: 'Fill in the address in the form, one field at a time', reference: 'Type a reference in the form, or try one of the examples', address: 'Pick a record in the form, or fill in the fields' }[state.mode];
@@ -2252,6 +2300,7 @@
                         <span class="cad-ref"><span>Cadastral reference</span><code>${esc(p.cadastral_reference)}</code><button type="button" class="cad-copy" data-copy="${esc(p.cadastral_reference)}" aria-label="Copy the cadastral reference">${icon('fa-regular fa-copy')}</button></span>
                     </div>
                 </div>
+                ${drawnInBuilding(p.cadastral_reference) ? `<button type="button" class="cad-btn is-small cad-see-building" data-see-building="${esc(p.cadastral_reference)}" title="This property in its building, in 3D: its floor, its pieces, and the properties around it">${icon('fa-solid fa-cube')} See it in the building</button>` : ''}
             </div>
             <div class="cad-figures">
                 <div class="cad-figure"><span>Surface</span><b>${metres(p.surface)}</b><small title="${esc(p.surface?.kind ? `surface.kind: ${p.surface.kind}` : '')}">${esc(SURFACE_KINDS[p.surface?.kind] || p.surface?.kind || '—')}${p.surface?.common_areas_included === true ? ' · with common areas' : p.surface?.common_areas_included === false ? ' · without common areas' : ''}</small></div>
@@ -2625,6 +2674,8 @@
         if (!target) return;
         const data = target.dataset;
         if (data.copy !== undefined) { copy(data.copy, target); return; }
+        if (data.seeBuilding !== undefined) { window.InfoniteBuilding?.open(data.seeBuilding); return; }
+        if (data.environments !== undefined) { if (typeof openSettings === 'function') openSettings(); return; }
         if (target.classList.contains('cad-mode')) { setMode(data.mode); return; }
         if (data.exampleAddress !== undefined) {
             const example = addressExamples()[Number(data.exampleAddress)];
@@ -2769,6 +2820,14 @@
 
     function wire() {
         document.addEventListener('click', onClick);
+        // the hero starts under the head (the title over the 3D ground): it needs the head's height (css/cadastre-building.css)
+        const head = $('#flow-head'), hero = $('#cadb');
+        if (head && hero && window.ResizeObserver) new ResizeObserver(() => hero.style.setProperty('--cad-head-h', `${head.offsetHeight}px`)).observe(head);
+        // only the nav pill stays on screen (fixed, css/cadastre.css): the head keeps its room so the title starts under it
+        const dock = $('#cad-nav-dock');
+        if (head && dock && window.ResizeObserver) new ResizeObserver(() => head.style.setProperty('--cad-nav-dock-h', `${dock.offsetHeight}px`)).observe(dock);
+        // the 3D building loads after the page: a property already on screen gets its way into it then
+        document.addEventListener('cadastre:building-ready', () => { if (state.answers[state.mode]?.property?.entry?.ok) renderAnswer(); });
         document.addEventListener('submit', (event) => {
             const form = event.target;
             if (form.id === 'cad-panel-address') { event.preventDefault(); search('address', addressBody(form)); }
@@ -2901,5 +2960,5 @@
         }, 1500);
     });
 
-    window.InfoniteCadastre = { state, search, call, walk, setMode };
+    window.InfoniteCadastre = { state, search, call, walk, setMode, get answer() { return announced; } };
 })();

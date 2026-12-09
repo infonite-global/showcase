@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html data-theme="light" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Landmarks in 3D - Infonite</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="../assets/favicon/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
+<link href="../assets/favicon/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png"/>
+<link href="../assets/favicon/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png"/>
+<link href="../assets/favicon/site.webmanifest" rel="manifest"/>
+<link href="../assets/vendor/fontawesome-free-6.4.0/css/all.min.css" rel="stylesheet">
+<link href="../css/glass.css" rel="stylesheet">
+<link href="../css/tailwind.css?v=1" rel="stylesheet"/>
+<link href="../css/landmarks.css?v=1" rel="stylesheet">
+<!-- three.js: served from this repo, like every library here -->
+<script type="importmap">
+  { "imports": { "three": "../assets/vendor/three-0.170.0/three.module.min.js",
+                 "three/addons/": "../assets/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+<!--
+  Landmarks: recognisable buildings across Spain, each drawn from its cadastre's own shapes, in the shape the
+  Cadastre API's shapes routes answer (data/landmarks/, js/landmarks.js). A building whose cadastre draws its
+  units is drawn unit by unit; one whose cadastre gives only its outside is drawn by its outside. Static data:
+  this page calls no API.
+-->
+<div class="mx-auto px-0 md:px-8 w-full">
+  <div id="app-nav-container" data-nav-width="wide"></div>
+</div>
+<main class="lmk">
+  <header class="lmk-head">
+    <div>
+      <span class="lmk-kicker"><i class="fa-solid fa-cube"></i> Cadastre API · shapes</span>
+      <h1>Landmarks in 3D</h1>
+      <p>Recognisable buildings from every corner of Spain, drawn from the official cadastres' own shapes — the outside of each part with its floors and, where the cadastre draws them, every unit on its floor. The same answer a client gets from the shapes routes.</p>
+    </div>
+  </header>
+  <div class="lmk-layout">
+    <section class="lmk-stage" id="lmk-stage" aria-label="The building in 3D">
+      <div class="lmk-card" id="lmk-card"></div>
+      <div class="lmk-legend" id="lmk-legend" hidden></div>
+      <p class="lmk-note" id="lmk-note"></p>
+    </section>
+    <aside>
+      <input class="lmk-filter" id="lmk-filter" type="search" placeholder="Filter by name or city" aria-label="Filter the landmarks" autocomplete="off"/>
+      <div class="lmk-list" id="lmk-list" role="list" style="margin-top: 10px"></div>
+    </aside>
+  </div>
+  <div class="lmk-sources" id="lmk-sources"></div>
+</main>
+
+<script src="../js/theme.js?v=6"></script>
+<script src="../js/config.js?v=18"></script>
+<script src="../js/nav-banner.js?v=10"></script>
+<script type="module">
+import { index, get, mount, useOf, FLOOR } from '../js/landmarks.js?v=2';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const CADASTRE = { 'es-dgc': 'State cadastre', 'es-bizkaia': 'Bizkaia', 'es-gipuzkoa': 'Gipuzkoa', 'es-alava': 'Álava', 'es-navarra': 'Navarra' };
+const view = mount($('#lmk-stage'));
+const all = (await index()).landmarks;
+let current = null;
+
+function list() {
+    const q = $('#lmk-filter').value.trim().toLowerCase();
+    $('#lmk-list').innerHTML = all.filter(l => !q || `${l.name} ${l.place}`.toLowerCase().includes(q)).map(l => `
+        <button class="lmk-item" type="button" role="listitem" data-id="${esc(l.id)}" aria-pressed="${l.id === current}">
+          <span><b>${esc(l.name)}</b><small>${esc(l.place)} · ${esc(CADASTRE[l.cadastre] || l.cadastre)}</small></span>
+          <em class="${l.has_layout ? 'is-units' : ''}">${l.has_layout ? 'Units' : 'Outside'}</em>
+        </button>`).join('');
+}
+
+async function open(id) {
+    current = id;
+    list();
+    const landmark = await get(id);
+    view.show(landmark);
+    const b = landmark.building, layout = b.layout?.floors || [];
+    const units = layout.reduce((n, f) => n + f.units.length, 0);
+    const facts = [
+        b.building?.year_built && `Built ${b.building.year_built}`,
+        b.building?.floors_above_ground != null && `${b.building.floors_above_ground} floors above ground`,
+        b.building?.floors_below_ground ? `${b.building.floors_below_ground} below` : null,
+        `${b.shape?.parts?.length || 0} part${b.shape?.parts?.length === 1 ? '' : 's'}`,
+    ].filter(Boolean);
+    $('#lmk-card').innerHTML = `<h2>${esc(landmark.name)}</h2><p class="lmk-place">${esc(landmark.place)} · ${esc(CADASTRE[b.cadastre] || b.cadastre)}</p>
+        <div class="lmk-facts"><span class="lmk-fact is-mode">${units ? `${units} units on ${layout.length} floors` : 'Outside only'}</span>${facts.map(f => `<span class="lmk-fact">${esc(f)}</span>`).join('')}</div>`;
+    const uses = new Map();
+    layout.forEach(f => f.units.forEach(u => { const [label, colour] = useOf(u.use); uses.set(label, colour); }));
+    const legend = $('#lmk-legend');
+    legend.hidden = !uses.size;
+    legend.innerHTML = [...uses].map(([label, colour]) => `<span><i style="background:#${colour.toString(16).padStart(6, '0')}"></i>${esc(label)}</span>`).join('');
+    $('#lmk-note').innerHTML = units
+        ? `<b>Units as the cadastre draws them</b>, each on its floor; hover one for its use and surface. Heights are floors × ${FLOOR} m — the drawing's assumption, not the cadastre's.`
+        : `<b>The outside only</b>: this cadastre does not publish where each unit sits on its floor, so none is drawn. Heights are floors × ${FLOOR} m — the drawing's assumption, not the cadastre's.`;
+    $('#lmk-sources').innerHTML = `<b>Sources.</b> ${(b.sources || []).map(s => `${esc(s.attribution)} (${esc(s.licence)}, data as of ${esc(s.data_as_of)})`).join(' · ')}`;
+    history.replaceState(null, '', `#${encodeURIComponent(id)}`);
+}
+
+$('#lmk-filter').addEventListener('input', list);
+$('#lmk-list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) open(b.dataset.id); });
+// a link to `#<id>` opens that landmark, on arrival or later
+const wanted = () => { const id = decodeURIComponent(location.hash.slice(1)); return all.some(l => l.id === id) ? id : null; };
+window.addEventListener('hashchange', () => { const id = wanted(); if (id && id !== current) open(id); });
+open(wanted() || all[0].id);
+</script>
+</body>
+</html>
