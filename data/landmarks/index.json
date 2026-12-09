@@ -140,38 +140,21 @@
    "year_built": 2013
   },
   {
-   "id": "torres-kio",
-   "name": "Puerta de Europa (Torres KIO)",
+   "id": "torre-bbva",
+   "name": "Torre BBVA (Castellana 81)",
    "place": "Madrid",
    "cadastre": "es-dgc",
    "location": {
     "type": "Point",
     "coordinates": [
-     -3.6900036,
-     40.4670039
-    ]
-   },
-   "has_layout": false,
-   "units": 0,
-   "floors_above_ground": 27,
-   "year_built": 1996
-  },
-  {
-   "id": "torre-caleido",
-   "name": "Torre Caleido",
-   "place": "Madrid",
-   "cadastre": "es-dgc",
-   "location": {
-    "type": "Point",
-    "coordinates": [
-     -3.6891005,
-     40.4776668
+     -3.6919694,
+     40.4477037
     ]
    },
    "has_layout": true,
-   "units": 206,
-   "floors_above_ground": 35,
-   "year_built": 2021
+   "units": 304,
+   "floors_above_ground": 32,
+   "year_built": 1980
   },
   {
    "id": "torre-emperador",
@@ -225,6 +208,23 @@
    "year_built": 2011
   },
   {
+   "id": "torre-picasso",
+   "name": "Torre Picasso",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6934504,
+     40.4500307
+    ]
+   },
+   "has_layout": true,
+   "units": 281,
+   "floors_above_ground": 47,
+   "year_built": 1988
+  },
+  {
    "id": "torre-pwc",
    "name": "Torre PwC (Torre Sacyr)",
    "place": "Madrid",
@@ -274,6 +274,74 @@
    "units": 0,
    "floors_above_ground": 42,
    "year_built": 1958
+  },
+  {
+   "id": "torre-valencia",
+   "name": "Torre de Valencia",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6793489,
+     40.421338
+    ]
+   },
+   "has_layout": false,
+   "units": 0,
+   "floors_above_ground": 29,
+   "year_built": 1974
+  },
+  {
+   "id": "torres-blancas",
+   "name": "Torres Blancas",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6718665,
+     40.4398711
+    ]
+   },
+   "has_layout": false,
+   "units": 0,
+   "floors_above_ground": 25,
+   "year_built": 1968
+  },
+  {
+   "id": "torres-colon",
+   "name": "Torres de Colón",
+   "place": "Madrid",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -3.6911566,
+     40.4258016
+    ]
+   },
+   "has_layout": true,
+   "units": 60,
+   "floors_above_ground": 29,
+   "year_built": 1976
+  },
+  {
+   "id": "torres-hercules",
+   "name": "Torres de Hércules",
+   "place": "Los Barrios",
+   "cadastre": "es-dgc",
+   "location": {
+    "type": "Point",
+    "coordinates": [
+     -5.4299827,
+     36.1861853
+    ]
+   },
+   "has_layout": true,
+   "units": 441,
+   "floors_above_ground": 21,
+   "year_built": 2009
   }
  ]
 }

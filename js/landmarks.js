@@ -158,7 +158,11 @@ export function mount(element, { autoRotate = true } = {}) {
         if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(30, 20, 30));
         const centre = box.getCenter(new THREE.Vector3()), span = box.getSize(new THREE.Vector3()).length();
         controls.target.copy(centre);
-        camera.position.set(centre.x + span * 0.9, centre.y + span * 0.55, centre.z + span * 0.9);
+        // the whole building in view, a tower's top included: its bounding sphere fitted to the narrower of the two angles
+        const half = THREE.MathUtils.degToRad(camera.fov / 2), narrower = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
+        const distance = (span / 2) / Math.sin(narrower) * 1.45;   // room for the card over the top-left corner
+        const towards = new THREE.Vector3(0.9, 0.55, 0.9).normalize().multiplyScalar(distance);
+        camera.position.copy(centre).add(towards);
         camera.near = Math.max(0.5, span / 200); camera.far = span * 40; camera.updateProjectionMatrix();
         sun.position.set(centre.x - span, centre.y + span * 1.6, centre.z + span * 0.6);
         sun.target.position.copy(centre);

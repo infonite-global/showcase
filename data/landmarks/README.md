@@ -25,6 +25,19 @@ GeoJSON, WGS 84, longitude first, 7 decimals; exterior rings counter-clockwise; 
   `Elemento` layer for Bilbao.
 - Uses are the API's vocabulary (`PieceUse`): what it has no word for — hospitality, shows, health — is `other`.
 
+## Which buildings
+
+**Only buildings that read as themselves in this drawing** (maintainer, 2026-12-09: «si no se puede
+reconocer no lo pongas»). The cadastres state each part's footprint and its number of floors — never its
+height in metres, and never a roof, a dome, a spire or a curve in elevation. So what survives is what a
+silhouette of stacked floors shows: towers, stepped and curved footprints, courtyards. Left out, after being
+drawn and looked at: cathedrals and domes (a nave is «one floor»), stadiums (the stands and the roof are
+not in the data), sculptural buildings (the Guggenheim, the Setas, the Hemisfèric) and towers whose shape is
+in elevation (the leaning Torres KIO). A landmark is added only after looking at it drawn.
+
+The colours a page paints units with are the showcase's (`js/use-colours.js`), never the API's: the API
+says what a unit is used for, not how to paint it.
+
 ## Rules
 
 - **Public, recognisable buildings only.** A building whose layout holds homes carries no `layout`: it is

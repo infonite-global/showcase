@@ -149,6 +149,7 @@
         reference: { tone: 'is-ok', icon: 'fa-solid fa-barcode', title: 'Reference found', text: 'This is the property that reference names.' },
         unit: { tone: 'is-ok', icon: 'fa-solid fa-door-open', title: 'Found, down to the property', text: 'The address matched with the floor, door or staircase sent: one property, or the few left to choose from.' },
         building: { tone: 'is-info', icon: 'fa-solid fa-building', title: 'Found the building — which property?', text: 'The street and number matched, and nothing sent says which of its properties: here they are, the most probable first. The questions below narrow them.' },
+        'number-nearby': { tone: 'is-warn', icon: 'fa-solid fa-arrows-left-right', title: 'The street, not that number — the nearest ones', text: 'The street was found and the number sent was not: these are the properties at the nearest numbers on the same side of the street, each at a low probability. Never one to take without asking the person.' },
         none: { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: 'Nothing found', text: 'Nothing in the cadastre answers to that. An empty answer is an answer, not an error: your form lets the person type the data.' },
     };
 
@@ -227,6 +228,7 @@
         { line: 'adivide 7, san sebastain', hint: 'two names misspelt: found, and less sure', gets: 'building', fields: { region_code: '20', municipality_name: 'san sebastain', street_name: 'adivide', number: '7' } },
         { line: 'Adibide Kalea 7, staircase 2', hint: 'a staircase alone leaves two flats', gets: 'unit', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', staircase: '2' } },
         { edge: true, line: 'Adibide Kalea 7, floor 9', hint: 'a floor the building does not have: the building comes back, to choose from', gets: 'building', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', floor: '9' } },
+        { edge: true, line: 'Adibide Kalea 5, Donostia', hint: 'a number the street does not have: the nearest ones on the same side come back, at a low probability', gets: 'number-nearby', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '5' } },
         { edge: true, line: 'Calle de la Demostración 1, Donostia', hint: 'an address the sandbox does not have: an empty list, not an error', gets: 'none', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Calle de la Demostración', number: '1' } },
         { edge: true, line: 'Adibide Kalea 7, Donostia — no province', hint: 'a municipality’s name without its province: refused', gets: '422', fields: { municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7' } },
     ];
@@ -317,7 +319,8 @@
      */
     const FIRST_HINTS = {
         sandbox: { region: ['gipuz', 'the sandbox building is in Gipuzkoa'], postal: ['20001', 'the sandbox building’s'] },
-        production: { region: ['bizk', '', 'es-bizkaia'], postal: ['31002', 'Pamplona', 'es-navarra'] },
+        // no province suggested to a production application: none is put before the others (maintainer, 2026-12-09)
+        production: { region: null, postal: ['31002', 'Pamplona', 'es-navarra'] },
     };
     /** `streetHas` is how the chain's street is known among a town's, folded; a chain with no `municipality` is its province's only town. */
     const CHAINS = {
@@ -1300,7 +1303,7 @@
     /** What an example answers, as its tag says it: the match, or the refusal's status. */
     const GETS = {
         building: ['is-info', 'a building'], unit: ['is-ok', 'a unit'], reference: ['is-ok', 'found'],
-        none: ['is-quiet', 'empty list'], 422: ['is-warn', '422'], 503: ['is-warn', '503'],
+        'number-nearby': ['is-warn', 'nearby numbers'], none: ['is-quiet', 'empty list'], 422: ['is-warn', '422'], 503: ['is-warn', '503'],
     };
     const gets = (example) => { const [tone, text] = GETS[example.gets] || ['is-quiet', example.gets]; return `<span class="cad-gets ${tone}">${esc(text)}</span>`; };
 
@@ -1426,7 +1429,7 @@
 
     /** Each step in the page's words; `endpoint` is what answers it, shown with the API details. */
     const STEP_TEXT = {
-        region: { title: 'Province', icon: 'fa-solid fa-map', placeholder: 'Filter the provinces', endpoint: 'GET /addresses/regions' },
+        region: { title: 'Province', icon: 'fa-solid fa-map', placeholder: 'Type the province', endpoint: 'GET /addresses/regions' },
         postal: { title: 'Postal code', icon: 'fa-solid fa-envelope', placeholder: 'Five digits', endpoint: 'GET /addresses/municipalities?postal_code=…' },
         municipality: { title: 'Town or city', icon: 'fa-solid fa-city', placeholder: 'Start typing its name, in either language', endpoint: 'GET /addresses/municipalities' },
         street: {
@@ -1511,8 +1514,6 @@
                 ${hint('postal')}
                 <div class="cad-step-options" data-step-options="postal"></div>`;
         }
-        // the provinces that answer today need no call; the whole list has a filter once it is asked for
-        if (key === 'region' && !s.answers.regions) return '<div class="cad-step-options" data-step-options="region"></div>';
         // a province with nothing behind it is said here, without a call that would only be refused
         if (key === 'municipality' && !s.askAnyway && answersIn(s.region) === false) {
             const real = isProduction();
@@ -1587,8 +1588,11 @@
             if (entry.ok) { s.answers.regions = entry; state.regionsEntry = entry; fillRegionList(listOf(entry.data?.options)); }
             // not read: the provinces that answer stay on screen, with the reason and the way to ask again
             else s.regionsProblem = entry;
-            // the whole list brings its filter: the step is drawn again, with the field in it
-            if (!s.region && s.start === 'region') { renderSteps(); focusStep(); }
+            // the field is already there, maybe still being typed in: only its options are drawn again
+            if (!s.region && s.start === 'region') {
+                if (document.querySelector('[data-step-input="region"]')) { renderStepOptions('region'); forgivingRegions(s); }
+                else { renderSteps(); focusStep(); }
+            }
             return;
         }
         s.answers[key] = entry;
@@ -1737,7 +1741,13 @@
         const s = state.steps;
         s.typed[key] = value;
         clearTimeout(debounced[key]);
-        if (key === 'region') { renderStepOptions(key); forgivingRegions(s); return; }
+        if (key === 'region') {
+            // the first letter brings the whole list, once — the address form's, when it already holds it — and
+            // every later one filters it here; a list that could not be read is asked again only by its own button
+            if (!s.answers.regions && state.regionsEntry) s.answers.regions = state.regionsEntry;
+            if (!s.answers.regions && value.trim() && !s.asked.regions && !s.regionsProblem) { loadStep('regions'); return; }
+            renderStepOptions(key); forgivingRegions(s); return;
+        }
         if (key === 'number' && s.numbersAll) { renderStepOptions(key); return; }
         if (!canAsk(key)) {
             // too few letters: what an earlier, longer text found is not this text's answer
@@ -1796,12 +1806,10 @@
         const goOn = key === 'postal' && s.postalAsked
             ? `<button type="button" class="cad-btn is-small is-primary cad-go-on" data-postal-all>${icon('fa-solid fa-arrow-right')} Go on with ${esc(s.postalAsked)}${s.municipality ? `, ${esc(s.municipality.name)}` : ''}</button>` : '';
         if (key === 'region' && !entry) {
-            // no call yet: the provinces that answer today, read off the coverage, and the way to all of them
-            const quick = regionOptions();
-            const waiting = isProduction() && (!state.coverage || state.coverage.pending);
+            // no call yet, and no province put first: the person types theirs (maintainer, 2026-12-09 — a list of
+            // the few that answered once read as favourites), or opens the whole list
             const failed = s.regionsProblem ? problem(s.regionsProblem, { title: isRouteMissing(s.regionsProblem) ? 'This step is not in the service yet' : 'The whole list of provinces could not be read' }) : '';
-            box.innerHTML = `${failed}${quick.length ? `<p class="cad-options-group">${isProduction() ? 'Answering today' : 'Where the sandbox building is'}</p>
-                    <div class="cad-options">${quick.map((option, i) => optionButton('region', option, i)).join('')}</div>` : waiting ? `<p class="cad-muted">${icon('fa-solid fa-circle-notch fa-spin')} Asking which provinces answer…</p>` : ''}
+            box.innerHTML = `${failed}<p class="cad-muted">Type the province: the list follows each letter, and a name written wrong or in the other language is found too.</p>
                 <button type="button" class="cad-link-btn cad-all-regions" data-regions-all>${icon('fa-solid fa-list')} Every province</button>`;
             return;
         }

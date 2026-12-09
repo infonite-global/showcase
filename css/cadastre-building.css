@@ -34,8 +34,10 @@
 .cadb-eyebrow i { color: var(--primary, #00a76f); }
 
 /* what the building is, and the way into the whole view */
-.cadb-foot { position: absolute; z-index: 3; right: 20px; bottom: 66px; display: none; align-items: center; gap: 8px; }
-@media (min-width: 768px) { .cadb-foot { right: 36px; } }
+/* the caption and the button end where the page's content ends (`.cad-page`: 1440px at most, 16px / 32px of padding),
+   not at the edge of a full-bleed hero on a wide screen */
+.cadb-foot { position: absolute; z-index: 3; right: max(16px, calc((100% - 1440px) / 2 + 16px)); bottom: 66px; display: none; align-items: center; gap: 8px; }
+@media (min-width: 768px) { .cadb-foot { right: max(32px, calc((100% - 1440px) / 2 + 32px)); } }
 .cadb-slot.is-live .cadb-foot { display: flex; }
 .cadb-caption { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9999px; background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(15, 23, 42, 0.07); backdrop-filter: blur(8px); font-size: 11px; font-weight: 600; color: #64748b; white-space: nowrap; }
 .cadb-caption i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary, #00a76f); }
