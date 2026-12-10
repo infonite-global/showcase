@@ -39,14 +39,11 @@ function resolveHost(hostType, widgetUrl) {
     return url ? { hostType: ht, widgetUrl: url } : null;
 }
 
-// Production's host before the APIs moved to .io: environments saved then still carry it.
-const LEGACY_PRODUCTION_URL = "https://widgets.infonite.tech";
-
 /** The host of an environment saved before environments named theirs, read from its URL. */
 function inferHostType(widgetUrl) {
     const url = (widgetUrl || "").trim().replace(/\/+$/, "");
     if (url === HOST_URLS.develop) return "develop";
-    if (url === HOST_URLS.production || url === LEGACY_PRODUCTION_URL) return "production";
+    if (url === HOST_URLS.production) return "production";
     return "custom";
 }
 
@@ -861,7 +858,7 @@ function openEditor(id = null) {
     // Extrapolate hostType for legacy configs if missing
     let loadedHostType = config.hostType;
     if(!loadedHostType) {
-        if(config.widgetUrl === "https://widgets.infonite.io" || config.widgetUrl === "https://widgets.infonite.tech") loadedHostType = "production";
+        if(config.widgetUrl === "https://widgets.infonite.io") loadedHostType = "production";
         else if(config.widgetUrl === "https://widgets-dev.infonite.tech") loadedHostType = "develop";
         else loadedHostType = "custom";
     }
