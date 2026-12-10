@@ -1064,10 +1064,10 @@
               // Construct URL using token if available
               let widgetUrl = config.widgetUrl; // fallback
               if (sessionToken) {
-                  const baseUrl = config.widgetUrl.includes("-dev") 
-                      ? "https://flows-dev.infonite.tech"
-                      : "https://flows.infonite.tech";
-                  widgetUrl = `${baseUrl}/?session_token=${sessionToken}`;
+                  const baseUrl = config.widgetUrl.includes("-dev")
+                      ? "https://pre.infonite.app"
+                      : "https://infonite.app";
+                  widgetUrl = `${baseUrl}?session_token=${sessionToken}`;
               }
 
               saveSession({
