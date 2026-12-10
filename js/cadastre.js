@@ -1959,8 +1959,9 @@
      * picked from the list the service answers — the same calls a person's own typing makes. It
      * stops, with the step's own message on screen, wherever a list does not have it.
      */
-    async function walk() {
-        const plan = WALKS[isProduction() ? 'production' : 'sandbox'];
+    async function walk(given) {
+        // `given`: the address the hero's one field found (js/cadastre-quick.js), walked here the same way
+        const plan = given || WALKS[isProduction() ? 'production' : 'sandbox'];
         const run = ++walking;
         const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
         const radio = document.querySelector('input[name="steps_start"][value="region"]');

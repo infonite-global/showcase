@@ -1182,12 +1182,16 @@ function start() {
         if (!reference || !detail?.property) return;
         shapesOf(detail.property).then(drawn => {
             // another answer won meanwhile, or the API drew nothing: what is on stage stays
-            if (turn !== told || !drawn || !drawn.units.some(u => u.id === reference)) return;
-            if (SCENE !== drawn) load(drawn);
-            if (drawn.key !== S.building) { S.building = drawn.key; S.hidden = null; }
-            select(reference);
-            // the property card's «See it in the building» is drawn from `has`: the page draws it again
-            document.dispatchEvent(new CustomEvent('cadastre:building-ready'));
+            if (turn !== told) return;
+            if (drawn && drawn.units.some(u => u.id === reference)) {
+                if (SCENE !== drawn) load(drawn);
+                if (drawn.key !== S.building) { S.building = drawn.key; S.hidden = null; }
+                select(reference);
+                // the property card's «See it in the building» is drawn from `has`: the page draws it again
+                document.dispatchEvent(new CustomEvent('cadastre:building-ready'));
+            }
+            // whether the property read is drawn now: the hero's one field (js/cadastre-quick.js) keeps its map when it is not
+            document.dispatchEvent(new CustomEvent('cadastre:building-shown', { detail: { reference, drawn: !!unitOf(reference) } }));
         });
     }
     document.addEventListener('cadastre:property', (event) => show(event.detail));

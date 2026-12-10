@@ -1,0 +1,198 @@
+/*
+ * cadastre-quick.css — the hero's one-field address finder (js/cadastre-quick.js), over the hero of
+ * css/cadastre-building.css. Class prefix `cadq-`. The showcase's colours only: the app's `--primary` is the
+ * one accent; everything else is the page's slate.
+ *
+ * The slot carries `cadq-active` while the field is in use (the words turn into the question asked) and
+ * `cadq-map-on` while the map of Spain stands in for the building.
+ */
+
+/* ---- the hero's words, with the field under them ---- */
+/* the words start at the same height whatever is below them: the field does not move while its list grows */
+@media (min-width: 900px) { .cadb-pitch { align-items: flex-start; padding-top: clamp(16px, 5.5vh, 56px); } }
+.cadb-slot.cadq-active .cadb-pitch-text h2 { font-size: 34px; }
+.cadb-pitch-text h2 b { color: var(--primary, #00a76f); }
+
+.cadq { position: relative; margin-top: 18px; }
+.cadq-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 54px; padding: 8px 12px 8px 14px; border-radius: 16px; background: #fff; border: 1px solid rgba(15, 23, 42, 0.1); box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); cursor: text; transition: border-color 150ms, box-shadow 150ms; }
+.cadq-field { transition: border-color 220ms, box-shadow 320ms ease; }
+/* in use: no hard ring, a glow of the application's own colour spread around the field */
+.cadq-field:focus-within { border-color: rgba(var(--primary-rgb, 0, 167, 111), 0.28); box-shadow: 0 0 0 1px rgba(var(--primary-rgb, 0, 167, 111), 0.1), 0 0 22px 2px rgba(var(--primary-rgb, 0, 167, 111), 0.22), 0 16px 44px rgba(var(--primary-rgb, 0, 167, 111), 0.18); }
+.cadq-icon { margin-right: 2px; font-size: 15px; color: var(--primary, #00a76f); }
+/* what is settled, written as the line of an envelope above where the next piece is typed: the postal code stamped
+   in the accent, then the rest written out, each piece a way back to it — a piece that settled itself, quieter */
+.cadq-chips { order: -1; display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; row-gap: 3px; min-width: 0; max-width: 100%; margin: 0 0 2px; padding: 2px 0 8px; border-bottom: 1px dashed rgba(15, 23, 42, 0.1); list-style: none; }
+.cadq-chips:empty { display: none; }
+.cadq-piece { display: flex; align-items: center; min-width: 0; max-width: 100%; list-style: none; }
+.cadq-piece.is-where { flex-shrink: 0; }
+.cadq-piece + .cadq-piece::before { content: '\203A' / ''; margin: 0 6px; font-size: 12px; font-weight: 700; color: rgba(var(--primary-rgb, 0, 167, 111), 0.55); }
+.cadq-piece.is-where + .cadq-piece::before { content: ''; margin: 0 0 0 8px; }
+.cadq-piece.is-glued::before { content: ''; margin: 0 0 0 4px; }
+.cadq-piece button { min-width: 0; max-width: 22em; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-decoration: underline transparent dotted; text-underline-offset: 3px; transition: color 150ms, text-decoration-color 150ms; }
+.cadq-piece button:hover { color: var(--primary, #00a76f); text-decoration-color: currentColor; }
+.cadq-piece.is-auto button { font-weight: 600; color: #64748b; }
+.cadq-piece.is-where button { padding: 2px 7px; border-radius: 6px; background: var(--primary, #00a76f); font-size: 11px; font-weight: 800; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; color: #fff; }
+.cadq-piece.is-where button:hover { color: #fff; text-decoration-color: transparent; filter: brightness(1.08); }
+.cadq-piece.is-where.is-auto button { background: #64748b; }
+/* where the property is inside its building: a second line, as an address is written, set a little smaller */
+.cadq-break { flex-basis: 100%; height: 0; list-style: none; }
+.cadq-break + .cadq-piece::before { content: ''; margin: 0; }
+.cadq-piece.is-unit + .cadq-piece.is-unit::before { content: '\00B7' / ''; margin: 0 7px; }
+.cadq-piece.is-unit button { font-size: 12px; }
+.cadq-field input { flex: 1 1 120px; min-width: 88px; padding: 6px 2px; border: 0; outline: none; background: transparent; font: inherit; font-size: 15px; font-weight: 600; color: #0f172a; }
+.cadq-field input::placeholder { color: #94a3b8; font-weight: 500; }
+.cadq-spin { display: none; margin-left: auto; font-size: 13px; color: #94a3b8; }
+.cadq-field.is-busy .cadq-spin { display: inline-block; }
+
+/* ---- a call to try it: a light runs round the field when it comes into view (js: `is-calling`), then rests ---- */
+@property --cadq-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.cadq-field { position: relative; }
+.cadq-field::before, .cadq-field::after { content: ''; position: absolute; inset: -2px; border-radius: 18px; pointer-events: none; opacity: 0; background: conic-gradient(from var(--cadq-turn), transparent 0deg 110deg, rgba(var(--primary-rgb, 0, 167, 111), 0.3) 180deg, var(--primary, #00a76f) 285deg, rgba(255, 255, 255, 0.95) 318deg, var(--primary, #00a76f) 335deg, transparent 360deg); }
+/* the ring: only the border's width of the gradient shows */
+.cadq-field::before { inset: -2.5px; padding: 2.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* and its glow, soft, behind the field */
+.cadq-field::after { z-index: -1; inset: -6px; filter: blur(16px); }
+.cadq-field.is-calling::before { animation: cadq-turn 1.5s linear 0s 3, cadq-call 4.5s ease both; }
+.cadq-field.is-calling::after { animation: cadq-turn 1.5s linear 0s 3, cadq-glow 4.5s ease both; }
+@keyframes cadq-turn { to { --cadq-turn: 360deg; } }
+@keyframes cadq-call { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes cadq-glow { 0% { opacity: 0; } 15% { opacity: 0.75; } 70% { opacity: 0.55; } 100% { opacity: 0; } }
+
+/* the suggestions: a listbox under the field, as tall as the hero has room for (fitList) */
+.cadq-list { margin: 8px 0 0; padding: 6px; list-style: none; max-height: 220px; overflow-y: auto; border-radius: 16px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.97); box-shadow: 0 18px 40px rgba(15, 23, 42, 0.12); overscroll-behavior: contain; }
+.cadq-option { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; border-radius: 11px; font-size: 13.5px; font-weight: 650; color: #0f172a; cursor: pointer; }
+.cadq-option:hover { background: #f8fafc; }
+.cadq-option.is-active { background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); box-shadow: inset 3px 0 0 var(--primary, #00a76f); }
+.cadq-option-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cadq-option small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 500; color: #64748b; }
+.cadq-option-end { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.cadq-option-use { flex-shrink: 0; width: 16px; text-align: center; font-size: 12px; color: var(--primary, #00a76f); }
+.cadq-option em { padding: 1px 8px; border-radius: 9999px; background: #f1f5f9; font-style: normal; font-size: 11px; font-weight: 800; color: #475569; }
+.cadq kbd { display: inline-block; padding: 1px 5px; border: 1px solid #e2e8f0; border-bottom-width: 2px; border-radius: 5px; background: #fff; font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; color: #475569; }
+
+/* ---- the address found: a card, no longer a field to type in ---- */
+.cadq-card { border-radius: 18px; background: #fff; border: 1px solid rgba(var(--primary-rgb, 0, 167, 111), 0.2); box-shadow: 0 0 26px 2px rgba(var(--primary-rgb, 0, 167, 111), 0.16), 0 16px 40px rgba(15, 23, 42, 0.08); outline: none; animation: cadq-card-in 280ms ease both; }
+.cadq-card[hidden] { display: none; }
+.cadq-card:focus-visible { box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 0, 167, 111), 0.3), 0 0 26px 2px rgba(var(--primary-rgb, 0, 167, 111), 0.2), 0 16px 40px rgba(15, 23, 42, 0.08); }
+@keyframes cadq-card-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.cadq-card-main { display: flex; align-items: flex-start; gap: 14px; padding: 14px 12px 12px 14px; }
+.cadq-card-use { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; border-radius: 14px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.12); font-size: 19px; color: var(--primary, #00a76f); }
+.cadq-card-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cadq-card-lines > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cadb-pitch-text .cadq-card-kind { font-size: 9.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--primary, #00a76f); }
+.cadq-card-lines b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 800; line-height: 1.25; color: #0f172a; }
+.cadb-pitch-text .cadq-card-unit { font-size: 13.5px; font-weight: 650; color: #334155; }
+.cadq-card-lines small { font-size: 12px; font-weight: 500; color: #64748b; }
+.cadq-card-clear { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border: 0; border-radius: 9999px; background: #f1f5f9; font-size: 13px; color: #64748b; cursor: pointer; transition: background 150ms, color 150ms; }
+.cadq-card-clear:hover { background: #e2e8f0; color: #0f172a; }
+.cadq-card-figures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.5fr); gap: 0; margin: 0; padding: 2px 14px 12px 74px; }
+.cadq-card-figures > div { min-width: 0; padding-right: 10px; }
+.cadq-card-figures > div + div { padding-left: 12px; border-left: 1px solid #eef2f6; }
+.cadq-card-figures dt { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: #94a3b8; }
+.cadq-card-figures dd { margin: 2px 0 0; min-width: 0; }
+.cadq-card-figures b { display: block; font-family: 'Outfit', sans-serif; font-size: 16px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cadq-card-figures > div:last-child b { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cadq-card-figures small { display: block; font-size: 10.5px; font-weight: 500; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cadq-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px 14px; border-top: 1px dashed rgba(15, 23, 42, 0.08); }
+.cadq-card-3d { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 0; border-radius: 11px; background: var(--primary, #00a76f); font: inherit; font-size: 12.5px; font-weight: 800; color: #fff; cursor: pointer; box-shadow: 0 8px 20px rgba(var(--primary-rgb, 0, 167, 111), 0.3); transition: transform 150ms, box-shadow 150ms; }
+.cadq-card-3d:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(var(--primary-rgb, 0, 167, 111), 0.36); }
+.cadq-card-wait { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #64748b; }
+.cadq-card-form { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 0; border-radius: 11px; background: #0f172a; font: inherit; font-size: 12.5px; font-weight: 800; color: #fff; cursor: pointer; transition: transform 150ms, background 150ms; }
+.cadq-card-form:hover { transform: translateY(-1px); background: #1e293b; }
+.cadq-card-form i:last-child { font-size: 10px; opacity: 0.7; }
+.cadq-card-change { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 7px 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 12px; font-weight: 700; color: #475569; cursor: pointer; }
+.cadq-card-change:hover { background: #f1f5f9; color: #0f172a; }
+.cadq-card-3d:focus-visible, .cadq-card-form:focus-visible, .cadq-card-clear:focus-visible, .cadq-card-change:focus-visible, .cadq-deeper a:focus-visible { outline: 2px solid var(--primary, #00a76f); outline-offset: 2px; }
+.cadq-field[hidden] { display: none; }
+
+/* ---- the demos below, a scroll away ---- */
+.cadq-deeper { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 12px; }
+.cadq-deeper[hidden] { display: none; }
+.cadq-deeper-lead { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: #94a3b8; }
+.cadq-deeper-lead::after { content: ' \2193'; }
+.cadq-deeper a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 9999px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.75); font-size: 11.5px; font-weight: 700; color: #475569; text-decoration: none; backdrop-filter: blur(6px); transition: background 150ms, color 150ms, border-color 150ms; }
+.cadq-deeper a i { font-size: 10.5px; color: var(--primary, #00a76f); }
+.cadq-deeper a em { padding: 0 6px; border-radius: 9999px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.14); font-style: normal; font-size: 10.5px; font-weight: 800; color: var(--primary, #00a76f); }
+.cadq-deeper a em[hidden] { display: none; }
+.cadq-deeper a:hover { border-color: rgba(var(--primary-rgb, 0, 167, 111), 0.35); color: #0f172a; }
+/* once an address is found: an invitation, not a footnote */
+.cadq-deeper.is-found .cadq-deeper-lead { color: var(--primary, #00a76f); }
+/* an address found takes the hero's room: the words that guided the search step aside for the card */
+.cadb-slot.cadq-found .cadb-eyebrow, .cadb-slot.cadq-found #cadq-say { display: none; }
+@media (min-width: 900px) {
+  /* the title and its card, one block, in the middle of the room the hero has above the strip below it */
+  .cadb-slot.cadq-found .cadb-pitch { align-items: center; padding-top: 0; padding-bottom: 96px; }
+  .cadb-slot.cadq-found .cadb-pitch-text h2 { margin-top: 0; font-size: 28px; }
+  .cadb-slot.cadq-found .cadq { margin-top: 12px; }
+}
+.cadq-deeper.is-found a { padding: 6px 12px; font-size: 12px; color: #0f172a; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07); }
+.cadq-deeper.is-found a[href="#cad-ask-title"] { display: none; }
+
+/* the keys, said once the field is in use — not on a touch screen, which has none of them */
+.cadb-pitch-text .cadq-keys { display: none; margin-top: 9px; font-size: 11px; font-weight: 600; line-height: 1.4; color: #94a3b8; }
+.cadq-keys kbd { margin: 0 3px 0 8px; }
+.cadq-keys kbd:first-child { margin-left: 0; }
+.cadb-pitch-text .cadq-field:focus-within ~ .cadq-keys { display: block; }
+@media (pointer: coarse) { .cadb-pitch-text .cadq-field:focus-within ~ .cadq-keys { display: none; } }
+
+/* the citation the cadastre asks for, under the card */
+.cadq-result { margin-top: 8px; }
+/* the hero's paragraphs are set large (.cadb-pitch-text p): these are notes, set apart by their own size */
+.cadb-pitch-text .cadq-source { margin-top: 6px; font-size: 10.5px; line-height: 1.45; color: #64748b; }
+.cadq-source i { color: #94a3b8; }
+
+.cadq-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- the map of Spain, in the building's place ---- */
+.cadq-map { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 380ms ease, visibility 0s linear 380ms; }
+.cadb-slot.cadq-map-on .cadq-map { opacity: 1; visibility: visible; transition: opacity 380ms ease; }
+.cadb-slot .cadb-canvas, .cadb-slot .cadb-labels { transition: opacity 380ms ease; }
+.cadb-slot.cadq-map-on .cadb-canvas, .cadb-slot.cadq-map-on .cadb-labels { opacity: 0; pointer-events: none; }
+.cadb-slot.cadq-map-on .cadb-foot { display: none; }
+/* the small window in the corner and the whole-window view are the building's alone */
+.cadb-stage.is-corner .cadq-map, .cadb-stage.is-open .cadq-map { display: none; }
+
+/* right of the words, inside the page's own width */
+.cadq-map-frame { position: absolute; top: calc(var(--cad-head-h, 104px) + 8px); bottom: 106px; left: calc(max(0px, (100% - 1440px) / 2) + 560px); right: calc(max(0px, (100% - 1440px) / 2) + 32px); }
+.cadq-map-frame svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cadq-province { fill: #dbe3ec; stroke: #f8fafc; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: fill 260ms ease; }
+.cadq-province.is-live { fill: rgba(var(--primary-rgb, 0, 167, 111), 0.22); }
+.cadq-province.is-preview { fill: rgba(var(--primary-rgb, 0, 167, 111), 0.5); }
+.cadq-province.is-marked { fill: var(--primary, #00a76f); stroke: #fff; stroke-width: 1.5; }
+.cadq-insets { fill: none; stroke: #b6c2cf; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+
+/* a wide window gives the field more room while it is in use: the address fits on its two lines */
+@media (min-width: 1100px) {
+  .cadb-slot.cadq-active .cadb-pitch-text { max-width: 580px; }
+  .cadb-slot.cadq-active .cadq-map-frame { left: calc(max(0px, (100% - 1440px) / 2) + 660px); }
+}
+
+/* what the map shows, where the building's caption was */
+.cadq-map-foot { position: absolute; right: max(16px, calc((100% - 1440px) / 2 + 16px)); bottom: 66px; display: flex; align-items: center; gap: 8px; margin: 0; }
+@media (min-width: 768px) { .cadq-map-foot { right: max(32px, calc((100% - 1440px) / 2 + 32px)); } }
+.cadq-map-where { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9999px; background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(15, 23, 42, 0.07); backdrop-filter: blur(8px); font-size: 11px; font-weight: 600; color: #64748b; white-space: nowrap; }
+.cadq-map-where i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary, #00a76f); }
+.cadq-map-where b { font-weight: 800; color: #334155; }
+.cadq-map-credit { font-size: 10px; font-weight: 600; color: #94a3b8; white-space: nowrap; }
+
+/* the credit beside the cadastres' own sources, under the coverage */
+.cadq-credit { margin: -8px 4px 0; font-size: 11px; color: #94a3b8; }
+.cadq-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- a narrow window: the words on top, the map under them ---- */
+@media (max-width: 899px) {
+  .cadb-slot.cadq-active .cadb-pitch-text h2 { font-size: 26px; }
+  .cadq-map-frame { top: auto; left: 12px; right: 12px; bottom: 104px; height: 40%; }
+  .cadq-map-credit { display: none; }
+  .cadq-card-figures b { font-size: 14px; }
+  .cadq-card-figures { padding-left: 14px; }
+  .cadb-slot.cadq-found .cadq-map-foot { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cadq-map, .cadb-slot .cadb-canvas, .cadb-slot .cadb-labels, .cadq-province, .cadq-field { transition: none; }
+  .cadq-card { animation: none; }
+  .cadq-field.is-calling::before, .cadq-field.is-calling::after { animation: none; }
+}
+
+/* where the hero's links land: clear of the page's floating header */
+#cad-ask-title, #cad-log, #cad-edges { scroll-margin-top: 140px; }

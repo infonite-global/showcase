@@ -17,6 +17,7 @@
 <link href="../css/tailwind.css?v=1" rel="stylesheet"/>
 <link href="../css/cadastre.css?v=14" rel="stylesheet">
 <link href="../css/cadastre-building.css?v=11" rel="stylesheet">
+<link href="../css/cadastre-quick.css?v=13" rel="stylesheet">
 <!-- three.js, for the hero's building (js/cadastre-building.js): served from this repo, like every library here -->
 <script type="importmap">
   { "imports": { "three": "../assets/vendor/three-0.170.0/three.module.min.js",
@@ -26,7 +27,9 @@
 <body class="bg-slate-50 min-h-screen">
 <!--
   The Cadastre API, read from the most practical to the most technical:
-    0. the hero: what it does in one sentence, over a real building in 3D (the Capitol) — a plain
+    0. the hero: what it does in one sentence and ONE field to try it — an address filled with Enter alone, a
+       map of Spain behind it while it is in use (css/cadastre-quick.css, js/cadastre-quick.js) — over a real
+       building in 3D (the Capitol) — a plain
        view that lights the property the search read, and expands to the whole window with every
        control (css/cadastre-building.css, js/cadastre-building.js). The head floats over it;
     1. what it does (static: the docs' own pitch) and where it answers today;
@@ -72,8 +75,10 @@
     <div class="cadb-pitch">
       <div class="cadb-pitch-text">
         <span class="cadb-eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> What it does</span>
-        <h2 id="cad-pitch-title">An address goes in. A filled-in form comes out.</h2>
-        <p>Built for pre-filling: your user types an address in your form, picks their home from a short list, and finds its surface and construction year already filled in.</p>
+        <h2 id="cad-pitch-title">The <b>ideal</b> address search.</h2>
+        <p id="cadq-say">One field, Enter at every step: a postal code, then the street, the number and the door. Your form gets the rest — surface, year built and use, from the official cadastre. Click it and try.</p>
+        <!-- One field, filled with Enter alone: js/cadastre-quick.js builds it here, and the map of Spain behind it -->
+        <div class="cadq" id="cadq"></div>
       </div>
     </div>
     <div class="cadb-foot">
@@ -235,6 +240,7 @@
 
   <!-- 3. Where it answers: every cadastre, its source and its licence -->
   <section class="cad-card cad-coverage" id="cad-coverage"></section>
+  <p class="cadq-credit">The hero’s map of Spain: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>, public domain (assets/maps/README.md).</p>
 
   <!-- 4. Under the hood: what an integration reads -->
   <section class="cad-hood" id="cad-hood" aria-labelledby="cad-hood-title">
@@ -379,7 +385,8 @@
 <script src="../js/config.js?v=18"></script>
 <script src="../js/nav-banner.js?v=10"></script>
 <script src="../js/results-kit.js?v=11"></script>
-<script src="../js/cadastre.js?v=23"></script>
-<script type="module" src="../js/cadastre-building.js?v=23"></script>
+<script src="../js/cadastre.js?v=24"></script>
+<script src="../js/cadastre-quick.js?v=9"></script>
+<script type="module" src="../js/cadastre-building.js?v=24"></script>
 </body>
 </html>
