@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The municipalities of province 51 (INE codes), in the frame of spain-provinces.svg. Source: Instituto Geográfico Nacional (CC BY 4.0), through es-atlas 0.6.0. Projected, simplified and written by showcase/scripts/build-spain-map.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 789">
+<g id="es-municipalities" data-ine="51">
+<path id="m-51001" data-ine="51001" d="M25.0,742.5 29.6,740.8 38.7,749.8 44.7,751.7 52.7,745.4 54.6,750.2 42.7,752.3 35.9,758.0 27.4,754.3Z"/>
+</g>
+</svg>

@@ -10,6 +10,9 @@
 /* ---- the hero's words, with the field under them ---- */
 /* the words start at the same height whatever is below them: the field does not move while its list grows */
 @media (min-width: 900px) { .cadb-pitch { align-items: flex-start; padding-top: clamp(16px, 5.5vh, 56px); } }
+/* the column keeps its width whatever the sentence says — wider while in use, and the change is eased */
+.cadb-slot .cadb-pitch-text { width: 100%; transition: max-width 320ms cubic-bezier(0.25, 0.8, 0.3, 1); }
+.cadb-pitch-text h2 { transition: font-size 260ms ease; }
 .cadb-slot.cadq-active .cadb-pitch-text h2 { font-size: 34px; }
 .cadb-pitch-text h2 b { color: var(--primary, #00a76f); }
 
@@ -44,25 +47,16 @@
 .cadq-spin { display: none; margin-left: auto; font-size: 13px; color: #94a3b8; }
 .cadq-field.is-busy .cadq-spin { display: inline-block; }
 
-/* ---- a call to try it: a light runs round the field when it comes into view (js: `is-calling`), then rests ---- */
-@property --cadq-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+/* ---- a call to try it: a dash of light runs round the field when it comes into view (js: runLight) ---- */
 .cadq-field { position: relative; }
-.cadq-field::before, .cadq-field::after { content: ''; position: absolute; inset: -2px; border-radius: 18px; pointer-events: none; opacity: 0; background: conic-gradient(from var(--cadq-turn), transparent 0deg 110deg, rgba(var(--primary-rgb, 0, 167, 111), 0.3) 180deg, var(--primary, #00a76f) 285deg, rgba(255, 255, 255, 0.95) 318deg, var(--primary, #00a76f) 335deg, transparent 360deg); }
-/* the ring: only the border's width of the gradient shows */
-.cadq-field::before { inset: -2.5px; padding: 2.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-/* and its glow, soft, behind the field */
-.cadq-field::after { z-index: -1; inset: -6px; filter: blur(16px); }
-.cadq-field.is-calling::before { animation: cadq-turn 1.5s linear 0s 3, cadq-call 4.5s ease both; }
-.cadq-field.is-calling::after { animation: cadq-turn 1.5s linear 0s 3, cadq-glow 4.5s ease both; }
-@keyframes cadq-turn { to { --cadq-turn: 360deg; } }
-@keyframes cadq-call { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes cadq-glow { 0% { opacity: 0; } 15% { opacity: 0.75; } 70% { opacity: 0.55; } 100% { opacity: 0; } }
+.cadq-ring { position: absolute; overflow: visible; pointer-events: none; }
+.cadq-ring rect { fill: none; stroke: var(--primary, #00a76f); stroke-width: 1.5; stroke-linecap: butt; }
 
 /* the suggestions: a listbox under the field, as tall as the hero has room for (fitList) */
-.cadq-list { margin: 8px 0 0; padding: 6px; list-style: none; max-height: 220px; overflow-y: auto; border-radius: 16px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.97); box-shadow: 0 18px 40px rgba(15, 23, 42, 0.12); overscroll-behavior: contain; }
+.cadq-list { position: relative; margin: 8px 0 0; padding: 6px; list-style: none; max-height: 220px; overflow-y: auto; border-radius: 16px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.97); box-shadow: 0 18px 40px rgba(15, 23, 42, 0.12); overscroll-behavior: contain; }
 .cadq-option { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; border-radius: 11px; font-size: 13.5px; font-weight: 650; color: #0f172a; cursor: pointer; }
 .cadq-option:hover { background: #f8fafc; }
-.cadq-option.is-active { background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); box-shadow: inset 3px 0 0 var(--primary, #00a76f); }
+.cadq-option.is-active { background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); }
 .cadq-option-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cadq-option small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 500; color: #64748b; }
 .cadq-option-end { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
@@ -96,7 +90,7 @@
 .cadq-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px 14px; border-top: 1px dashed rgba(15, 23, 42, 0.08); }
 .cadq-card-3d { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 0; border-radius: 11px; background: var(--primary, #00a76f); font: inherit; font-size: 12.5px; font-weight: 800; color: #fff; cursor: pointer; box-shadow: 0 8px 20px rgba(var(--primary-rgb, 0, 167, 111), 0.3); transition: transform 150ms, box-shadow 150ms; }
 .cadq-card-3d:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(var(--primary-rgb, 0, 167, 111), 0.36); }
-.cadq-card-wait { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #64748b; }
+.cadb-pitch-text .cadq-card-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px; font-weight: 600; color: #64748b; }
 .cadq-card-form { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 0; border-radius: 11px; background: #0f172a; font: inherit; font-size: 12.5px; font-weight: 800; color: #fff; cursor: pointer; transition: transform 150ms, background 150ms; }
 .cadq-card-form:hover { transform: translateY(-1px); background: #1e293b; }
 .cadq-card-form i:last-child { font-size: 10px; opacity: 0.7; }
@@ -119,11 +113,24 @@
 .cadq-deeper.is-found .cadq-deeper-lead { color: var(--primary, #00a76f); }
 /* an address found takes the hero's room: the words that guided the search step aside for the card */
 .cadb-slot.cadq-found .cadb-eyebrow, .cadb-slot.cadq-found #cadq-say { display: none; }
+/* the title becomes the card's tab: one piece, the words fastened to what they announce */
+.cadb-slot.cadq-found .cadb-pitch-text h2 { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 9px; max-width: 100%; margin: 0 0 -1px; padding: 8px 16px 7px 9px; border-radius: 14px 14px 0 0; background: var(--primary, #00a76f); font-size: 15px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; color: #fff; box-shadow: 0 -4px 18px rgba(var(--primary-rgb, 0, 167, 111), 0.22); animation: cadq-card-in 280ms ease both; }
+.cadb-slot.cadq-found .cadb-pitch-text h2 { transition: none; }
+.cadb-slot.cadq-found .cadb-pitch-text h2::before { content: '\f00c'; display: grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; border-radius: 9999px; background: rgba(255, 255, 255, 0.22); font-family: 'Font Awesome 6 Free'; font-size: 10px; font-weight: 900; }
+.cadb-slot.cadq-found .cadb-pitch-text h2 b, .cadb-slot.cadq-found .cadb-pitch-text h2 em { color: inherit; }
+.cadb-slot.cadq-found .cadq { margin-top: 0; }
+.cadb-slot.cadq-found .cadq-card { border-top-left-radius: 0; border-color: rgba(var(--primary-rgb, 0, 167, 111), 0.45); }
+/* under the card, one row: the demos below on the left, the source the answer named on the right */
+.cadb-slot.cadq-found .cadq { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.cadb-slot.cadq-found .cadq > * { flex: 0 0 100%; min-width: 0; }
+.cadb-slot.cadq-found .cadq > .cadq-deeper { flex: 0 1 auto; order: 2; margin-top: 12px; }
+.cadb-slot.cadq-found .cadq > .cadq-result { flex: 0 1 auto; order: 3; margin: 12px 0 0 auto; text-align: right; }
+.cadb-slot.cadq-found .cadq > .cadq-sr { flex: none; }
 @media (min-width: 900px) {
-  /* the title and its card, one block, in the middle of the room the hero has above the strip below it */
-  .cadb-slot.cadq-found .cadb-pitch { align-items: center; padding-top: 0; padding-bottom: 96px; }
-  .cadb-slot.cadq-found .cadb-pitch-text h2 { margin-top: 0; font-size: 28px; }
-  .cadb-slot.cadq-found .cadq { margin-top: 12px; }
+  /* the card and its tab, one block, in the middle of the room the hero has above the strip below it — and
+     never less room than the block needs, on a short screen */
+  .cadb-slot.cadq-found { height: calc(var(--cad-head-h) + max(clamp(380px, 50vh, 500px), 450px)); }
+  .cadb-slot.cadq-found .cadb-pitch { align-items: center; padding-top: 0; padding-bottom: 56px; }
 }
 .cadq-deeper.is-found a { padding: 6px 12px; font-size: 12px; color: #0f172a; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07); }
 .cadq-deeper.is-found a[href="#cad-ask-title"] { display: none; }
@@ -159,6 +166,11 @@
 .cadq-province.is-live { fill: rgba(var(--primary-rgb, 0, 167, 111), 0.22); }
 .cadq-province.is-preview { fill: rgba(var(--primary-rgb, 0, 167, 111), 0.5); }
 .cadq-province.is-marked { fill: var(--primary, #00a76f); stroke: #fff; stroke-width: 1.5; }
+/* inside the province found, its towns: thin lines over its colour, the town found (or the postal code's) in full */
+.cadq-province.is-marked.has-town { fill: rgba(var(--primary-rgb, 0, 167, 111), 0.3); }
+.cadq-town { fill: transparent; stroke: rgba(255, 255, 255, 0.7); stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: fill 260ms ease; }
+.cadq-town.is-offered { fill: rgba(var(--primary-rgb, 0, 167, 111), 0.55); }
+.cadq-town.is-preview, .cadq-town.is-marked { fill: var(--primary, #00a76f); stroke: #fff; stroke-width: 1.4; }
 .cadq-insets { fill: none; stroke: #b6c2cf; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 
 /* a wide window gives the field more room while it is in use: the address fits on its two lines */
@@ -182,6 +194,7 @@
 /* ---- a narrow window: the words on top, the map under them ---- */
 @media (max-width: 899px) {
   .cadb-slot.cadq-active .cadb-pitch-text h2 { font-size: 26px; }
+  .cadb-slot.cadq-found .cadb-pitch-text h2 { font-size: 14px; }
   .cadq-map-frame { top: auto; left: 12px; right: 12px; bottom: 104px; height: 40%; }
   .cadq-map-credit { display: none; }
   .cadq-card-figures b { font-size: 14px; }
@@ -190,9 +203,18 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cadq-map, .cadb-slot .cadb-canvas, .cadb-slot .cadb-labels, .cadq-province, .cadq-field { transition: none; }
-  .cadq-card { animation: none; }
-  .cadq-field.is-calling::before, .cadq-field.is-calling::after { animation: none; }
+  .cadq-card, .cadb-slot.cadq-found .cadb-pitch-text h2 { animation: none; }
+  .cadb-slot .cadb-pitch-text, .cadb-pitch-text h2 { transition: none; }
 }
 
 /* where the hero's links land: clear of the page's floating header */
 #cad-ask-title, #cad-log, #cad-edges { scroll-margin-top: 140px; }
+
+/* the card's actions keep their words on one line each */
+.cadq-card-3d, .cadq-card-form, .cadq-card-change { white-space: nowrap; }
+@media (max-width: 640px) {
+  /* a phone: the note wraps rather than cut, and the figures' labels keep to one line */
+  .cadq-card-lines > .cadq-card-note { white-space: normal; align-items: flex-start; }
+  .cadq-card-figures dt { white-space: nowrap; letter-spacing: 0.06em; }
+  .cadb-slot.cadq-found .cadq > .cadq-result { margin-left: 0; text-align: left; }
+}

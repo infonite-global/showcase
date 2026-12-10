@@ -40,6 +40,8 @@
 
     const MARKET = 'ES';
     const MAP_URL = '../assets/maps/spain-provinces.svg?v=1';
+    /** A province's municipalities, in the same frame: fetched the first time the province is marked, never before. */
+    const TOWNS_URL = (code) => `../assets/maps/municipalities/es-${code}.svg?v=1`;
     /** The longest a step's list may come in one answer: the most the API gives. */
     const WHOLE = 200;
     /** Letters before a cut list is asked with what is typed (`q`), and the pause that asks it. */
@@ -571,7 +573,7 @@
         Q.chips.length = i;
         Q.text = chip?.typed || '';
         enterStage({ keepText: true });
-        input.focus();
+        input.focus({ preventScroll: true });
     }
     function restart() {
         Q.chips = [];
@@ -703,13 +705,38 @@
         });
     }
 
+    /**
+     * A title or a sentence that changes fades into the new one — never a cut. A «Looking for it…» waits a moment
+     * before it shows: an answer that comes quickly replaces nothing, so the line does not flicker as one types.
+     */
+    function swap(el, html) {
+        if (el.dataset.want === html) return;
+        el.dataset.want = html;
+        clearTimeout(el.cadqWait);
+        const show = () => {
+            if (el.innerHTML === html) return;
+            el.innerHTML = html;
+            if (!calm) el.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0, 0, 0.2, 1)' });
+        };
+        if (/Looking for it/.test(html) && el.innerHTML) el.cadqWait = setTimeout(show, 450); else show();
+    }
+    /** The field's height follows its content softly: measured before and after a render, the change is played. */
+    let fieldHeight = 0;
+    function easeField() {
+        const now = field.offsetHeight;
+        if (fieldHeight && now && Math.abs(now - fieldHeight) > 1 && !calm && !field.hidden) {
+            field.animate([{ height: `${fieldHeight}px` }, { height: `${now}px` }], { duration: 260, easing: 'cubic-bezier(0.25, 0.8, 0.3, 1)' });
+        }
+        fieldHeight = field.hidden ? 0 : now;
+    }
+
     function render() {
         if (!input) return;
         const c = ctx();
         const active = Q.focused || Q.chips.length > 0 || !!Q.text;
         slot.classList.toggle('cadq-active', active);
-        if (active) title.textContent = headline(c); else title.innerHTML = TITLE_IDLE;
-        say.innerHTML = active ? sentence(c) : sayIdle;
+        swap(title, active ? esc(headline(c)) : TITLE_IDLE);
+        swap(say, active ? sentence(c) : sayIdle);
         // the chips: what is settled, each a way back to it
         // what is settled, written as one line of the address — each piece a way back to it; a piece already said is not said twice
         const said = new Set();
@@ -738,14 +765,21 @@
         list.hidden = !open;
         input.setAttribute('aria-expanded', String(open));
         if (open) input.setAttribute('aria-activedescendant', `cadq-opt-${Q.active}`); else input.removeAttribute('aria-activedescendant');
-        list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+        // the active suggestion kept in sight inside the list only: the page itself never moves under the person
+        const shown = list.querySelector('.is-active');
+        if (shown) {
+            if (shown.offsetTop < list.scrollTop) list.scrollTop = shown.offsetTop;
+            else if (shown.offsetTop + shown.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = shown.offsetTop + shown.offsetHeight - list.clientHeight;
+        }
         fitList();
         field.classList.toggle('is-busy', Q.loading || !!Q.done?.pending);
         renderCard(c);
         renderResult();
         renderDeeper(active);
         announce(c, options.length);
+        Q.shown = options;
         mapFollow(c);
+        easeField();
     }
     function placeholderOf() {
         if (Q.stage === 'where') return Q.chips.length ? '' : 'Postal code, province or capital';
@@ -775,11 +809,12 @@
         const province = c.region?.name && !exactly(c.region.name, town) && !exactly(town, c.region.name) ? c.region.name : '';
         const place = [[at.postal_code || c.postal || c.number?.postal_code || '', town].filter(Boolean).join(' '), province].filter(Boolean).join(' · ');
         const use = p.main_use || row.main_use;
-        const three = d.drawn === true
-            ? '<button type="button" class="cadq-card-3d" data-cadq-do="3d"><i class="fa-solid fa-cube" aria-hidden="true"></i> Explore it in 3D</button>'
+        // the actions stay on one row; what the 3D is doing is said with the address, not among the buttons
+        const three = d.drawn === true ? '<button type="button" class="cadq-card-3d" data-cadq-do="3d"><i class="fa-solid fa-cube" aria-hidden="true"></i> Explore in 3D</button>' : '';
+        const note = d.drawn === true ? ''
             : d.drawn === null
-                ? '<span class="cadq-card-wait"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Drawing its building…</span>'
-                : '<span class="cadq-card-wait"><i class="fa-regular fa-map" aria-hidden="true"></i> No shape to draw: the map shows where</span>';
+                ? '<span class="cadq-card-note"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Drawing its building…</span>'
+                : '<span class="cadq-card-note"><i class="fa-regular fa-map" aria-hidden="true"></i> No shape to draw — the map shows where it is</span>';
         return `<div class="cadq-card-main">
                 <span class="cadq-card-use" title="${esc(useLabel(use))}">${useIcon(use)}</span>
                 <div class="cadq-card-lines">
@@ -787,11 +822,12 @@
                     <b>${esc(street || row.cadastral_reference)}</b>
                     ${units.length ? `<span class="cadq-card-unit">${esc(units.join(' · '))}</span>` : ''}
                     <small>${esc(place)}</small>
+                    ${note}
                 </div>
                 <button type="button" class="cadq-card-clear" data-cadq-do="clear" title="Clear it and find another address" aria-label="Clear the address and find another"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
             <dl class="cadq-card-figures">${figuresOf(p)}</dl>
-            <div class="cadq-card-foot">${three}${c.street && c.number && api()?.walk ? '<button type="button" class="cadq-card-form" data-cadq-do="form" title="Walks the step-by-step form below with this address — its own calls, one per step, in the log"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Open it in the form below <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>' : ''}<button type="button" class="cadq-card-change" data-cadq-do="back" title="Back one step — Backspace"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Change it</button></div>`;
+            <div class="cadq-card-foot">${three}${c.street && c.number && api()?.walk ? '<button type="button" class="cadq-card-form" data-cadq-do="form" title="Walks the step-by-step form below with this address — its own calls, one per step, in the log"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Step by step below <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>' : ''}<button type="button" class="cadq-card-change" data-cadq-do="back" title="Back one step — Backspace"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Change</button></div>`;
     }
     /** The figures a form wants, on the card itself: the surface, the year built, and the reference that names it. */
     function figuresOf(p) {
@@ -906,17 +942,96 @@
             console.warn('[cadastre-quick] the map did not load:', error);
         }
     }
-    /** The view in metres of the map: Spain, or a province and what is around it, in the box's own proportions. */
+    /** The view of the map: Spain, or a province and what is around it, in the box's own proportions. */
     function viewOf(code) {
-        const path = code && svg?.querySelector(`[data-code="${code}"]`);
-        if (!path) return VIEW;
-        const box = path.getBBox();
-        const room = frame.getBoundingClientRect();
-        const ratio = (room.width || 4) / (room.height || 3);
-        let w = Math.max(box.width * 2.4, 150);
-        let h = Math.max(box.height * 2.4, 150 / ratio);
+        const path = code && svg?.querySelector(`.cadq-province[data-code="${code}"]`);
+        return path ? viewAround(path.getBBox(), 2.4, 150) : VIEW;
+    }
+    /** A box — a town, or the towns a postal code covers — with room around it, never closer than `least` units. */
+    function viewAround(box, room, least) {
+        const frameBox = frame.getBoundingClientRect();
+        const ratio = (frameBox.width || 4) / (frameBox.height || 3);
+        let w = Math.max(box.width * room, least);
+        let h = Math.max(box.height * room, least / ratio);
         if (w / h < ratio) w = h * ratio; else h = w / ratio;
         return [box.x + box.width / 2 - w / 2, box.y + box.height / 2 - h / 2, w, h];
+    }
+    function unionOf(boxes) {
+        const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));
+        return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
+    }
+
+    /**
+     * A province's municipalities (assets/maps/municipalities/, IGN data): read like the provinces' map — each
+     * path's INE code and outline, checked, drawn anew — and kept, one layer per province, for the page's life.
+     */
+    const townLayers = new Map();
+    let townsShown = null;
+    function townLayer(code) {
+        if (!townLayers.has(code)) {
+            townLayers.set(code, (async () => {
+                try {
+                    const response = await fetch(new URL(TOWNS_URL(code), document.baseURI));
+                    if (!response.ok) return null;
+                    const doc = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+                    const NS = 'http://www.w3.org/2000/svg';
+                    const layer = document.createElementNS(NS, 'g');
+                    layer.setAttribute('class', 'cadq-towns');
+                    layer.dataset.province = code;
+                    doc.querySelectorAll('#es-municipalities > path').forEach(node => {
+                        const ine = node.getAttribute('data-ine') || '';
+                        const d = node.getAttribute('d') || '';
+                        if (!/^\d{5}$/.test(ine) || ine.slice(0, 2) !== code || !/^[MZ0-9.,\s-]+$/.test(d)) return;
+                        const path = document.createElementNS(NS, 'path');
+                        path.setAttribute('d', d);
+                        path.setAttribute('class', 'cadq-town');
+                        path.dataset.code = ine;
+                        layer.append(path);
+                    });
+                    return layer.childElementCount ? layer : null;
+                } catch (error) {
+                    console.warn('[cadastre-quick] the towns did not load:', error);
+                    return null;
+                }
+            })());
+        }
+        return townLayers.get(code);
+    }
+    /**
+     * Below the province, the town: the one found, or — while a postal code's towns are offered — those it covers,
+     * the one under the cursor the strongest. Returns the view to go to, or null to stay on the province.
+     */
+    function townsFollow(c, province) {
+        if (province !== townsShown) {
+            svg.querySelector('.cadq-towns')?.remove();
+            townsShown = province;
+            if (province) townLayer(province).then(layer => { if (layer && townsShown === province && svg) { svg.append(layer); mapFollow(ctx()); } });
+        }
+        const layer = province ? svg.querySelector(`.cadq-towns[data-province="${province}"]`) : null;
+        const found = c.municipality?.municipality_code || null;
+        const offered = !found && Q.stage === 'town' ? listOf(Q.shown).filter(o => /^m:\d{5}$/.test(o.key || '')) : [];
+        const under = offered[Q.active]?.key?.slice(2) || null;
+        // a postal code's few towns are all shown; a province's list is not — only the one under the cursor
+        const offeredCodes = new Set(c.postal ? offered.map(o => o.key.slice(2)) : under ? [under] : []);
+        let marked = [], cursor = null;
+        layer?.querySelectorAll('.cadq-town').forEach(path => {
+            const code = path.dataset.code;
+            path.classList.toggle('is-marked', code === found);
+            path.classList.toggle('is-offered', offeredCodes.has(code));
+            path.classList.toggle('is-preview', code === under);
+            if (code === found || offeredCodes.has(code)) marked.push(path);
+            if (code === under) cursor = path;
+        });
+        // the strongest on top, so its outline is not hidden under a neighbour's
+        const top = cursor || layer?.querySelector('.cadq-town.is-marked');
+        if (top && top !== layer.lastElementChild) layer.append(top);
+        svg.querySelector(`.cadq-province[data-code="${province}"]`)?.classList.toggle('has-town', marked.length > 0);
+        if (!marked.length) return null;
+        // a postal code that covers a handful of towns: all of them in view; one town: that one, and its neighbours
+        // picking from a province's list, the map stays on the province: it does not jump with every arrow key
+        if (!found && !c.postal) return null;
+        const box = found || marked.length === 1 ? (cursor || marked[0]).getBBox() : unionOf(marked.map(path => path.getBBox()));
+        return viewAround(box, found || marked.length === 1 ? 3.2 : 1.8, 42);
     }
     function moveTo(target) {
         if (!svg || target.every((v, i) => Math.abs(v - viewNow[i]) < 0.5)) return;
@@ -950,13 +1065,61 @@
         });
         // a postal code's two digits already name the province: the map goes there before Enter
         const digits = /^\d{2,5}$/.test(Q.text.trim());
-        moveTo(viewOf(marked || (digits ? preview : null)));
+        const closer = townsFollow(c, marked);
+        moveTo(closer || viewOf(marked || (digits ? preview : null)));
         const code = marked || preview;
         const name = code ? PROVINCES[code][0] : '';
         const answers = code ? answersIn(code) : null;
-        mapFoot.innerHTML = code
+        const town = c.municipality?.name ? softCase(String(c.municipality.name).split('/')[0]) : '';
+        mapFoot.innerHTML = town
+            ? `<i></i><b>${esc(town)}</b><span>· ${d && d.drawn === false ? 'no shape for this building' : esc(name)}</span>`
+            : code
             ? `<i></i><b>${esc(name)}</b><span>· ${answers === false ? (isProduction() ? 'not loaded yet' : 'nothing here in the sandbox') : marked ? (d && d.drawn === false ? 'no shape for this building' : 'the province') : 'as typed'}</span>`
             : `<i></i><b>Spain</b><span>· ${isProduction() ? 'tinted where a cadastre answers today' : 'the sandbox answers in Gipuzkoa'}</span>`;
+    }
+
+    /**
+     * The light round the field: a thin beam that runs along its border — the border's own line, the field's own
+     * corners — bright at its front and fading behind, like a gradient drawn along the outline. It is made of a
+     * few dashes of an SVG rectangle, each a little fainter than the one ahead: a dash moves along the outline's
+     * LENGTH, so the beam keeps one speed on the long sides, the short ones and the corners. It fades in, runs
+     * twice round and fades out as it goes.
+     */
+    function runLight(target) {
+        const { width: w, height: h } = target.getBoundingClientRect();
+        if (!w || !h || typeof target.animate !== 'function') return [];
+        const NS = 'http://www.w3.org/2000/svg';
+        target.querySelector('.cadq-ring')?.remove();
+        const style = getComputedStyle(target);
+        const border = parseFloat(style.borderTopWidth) || 0;
+        const radius = parseFloat(style.borderTopLeftRadius) || 16;
+        const ring = document.createElementNS(NS, 'svg');
+        ring.setAttribute('class', 'cadq-ring');
+        ring.setAttribute('aria-hidden', 'true');
+        ring.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        // exactly on the border box: an absolutely placed child is measured from inside the border
+        Object.assign(ring.style, { left: `${-border}px`, top: `${-border}px`, width: `${w}px`, height: `${h}px` });
+        const STROKE = 1.5;
+        const PIECES = 12, PIECE = 24, START = 250;  // thousandths of the outline: the beam is ~30 % of it
+        const LAPS = 2, duration = 5600;
+        const laps = [];
+        for (let i = 0; i < PIECES; i++) {
+            const r = document.createElementNS(NS, 'rect');
+            r.setAttribute('x', STROKE / 2); r.setAttribute('y', STROKE / 2);
+            r.setAttribute('width', w - STROKE); r.setAttribute('height', h - STROKE);
+            r.setAttribute('rx', Math.max(0, radius - STROKE / 2));
+            r.setAttribute('pathLength', 1000);
+            // the front piece is full; the ones behind fade towards nothing
+            r.style.strokeOpacity = (((PIECES - i) / PIECES) ** 1.6).toFixed(3);
+            r.style.strokeDasharray = `${PIECE + 0.3} ${1000 - PIECE - 0.3}`;
+            ring.append(r);
+            const offset = START + i * PIECE;
+            laps.push(r.animate([{ strokeDashoffset: offset }, { strokeDashoffset: offset - 1000 * LAPS }], { duration, easing: 'linear' }));
+        }
+        target.append(ring);
+        const fade = ring.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration, easing: 'linear', fill: 'forwards' });
+        fade.onfinish = () => ring.remove();
+        return [...laps, fade];
     }
 
     // ---------------------------------------------------------------- wiring
@@ -997,12 +1160,12 @@
         live = box.querySelector('.cadq-sr');
         mapBox = document.createElement('div');
         mapBox.className = 'cadq-map';
-        mapBox.innerHTML = '<div class="cadq-map-frame"></div><p class="cadq-map-foot"><span class="cadq-map-where"></span><span class="cadq-map-credit">Map: Natural Earth</span></p>';
+        mapBox.innerHTML = '<div class="cadq-map-frame"></div><p class="cadq-map-foot"><span class="cadq-map-where"></span><span class="cadq-map-credit">Map: Natural Earth · towns © IGN</span></p>';
         frame = mapBox.querySelector('.cadq-map-frame');
         mapFoot = mapBox.querySelector('.cadq-map-where');
         stage.append(mapBox);
 
-        field.addEventListener('mousedown', (event) => { if (event.target === field || event.target.closest('.cadq-icon')) { event.preventDefault(); input.focus(); } });
+        field.addEventListener('mousedown', (event) => { if (event.target === field || event.target.closest('.cadq-icon')) { event.preventDefault(); input.focus({ preventScroll: true }); } });
         input.addEventListener('focus', () => { Q.focused = true; render(); });
         input.addEventListener('blur', () => {
             Q.focused = false;
@@ -1042,7 +1205,7 @@
             Q.active = Number(item.dataset.cadqI);
             acceptFirst();
         });
-        const typeAgain = () => { input.focus(); Q.focused = true; render(); };
+        const typeAgain = () => { input.focus({ preventScroll: true }); Q.focused = true; render(); };
         card.addEventListener('click', (event) => {
             const action = event.target.closest('[data-cadq-do]')?.dataset.cadqDo;
             if (action === '3d') window.InfoniteBuilding?.open(Q.done?.row?.cadastral_reference);
@@ -1057,17 +1220,17 @@
             else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); card.blur(); }
         });
         // each time the field comes into view untouched, a light runs round it once: an invitation to try it
+        let laps = [];
+        const quiet = () => { laps.forEach(lap => lap.cancel()); laps = []; field.querySelector('.cadq-ring')?.remove(); };
         const call = () => {
             if (Q.focused || Q.chips.length || Q.text || field.hidden || calm) return;
-            field.classList.remove('is-calling');
-            void field.offsetWidth;
-            field.classList.add('is-calling');
+            quiet();
+            laps = runLight(field);
         };
-        field.addEventListener('animationend', (event) => { if (event.animationName === 'cadq-call') field.classList.remove('is-calling'); });
-        input.addEventListener('focus', () => field.classList.remove('is-calling'));
+        input.addEventListener('focus', quiet);
         if ('IntersectionObserver' in window) {
             new IntersectionObserver((entries) => entries.forEach(entry => {
-                if (entry.isIntersecting) call(); else field.classList.remove('is-calling');
+                if (entry.isIntersecting) call(); else quiet();
             }), { threshold: 0.9 }).observe(field);
         } else call();
         // a demo below: the page scrolls to it, nothing else starts

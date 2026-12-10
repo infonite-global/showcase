@@ -1,6 +1,9 @@
-"""Spain by province, as a small clean SVG, from Natural Earth's admin-1 GeoJSON (public domain).
+"""Spain by province, as a small clean SVG, from Natural Earth's admin-1 GeoJSON (public domain) — and, given
+es-atlas's municipalities TopoJSON (IGN data, CC BY 4.0), each province's municipalities in a file of its own, drawn
+in the very same frame so that they lie on the provinces' map as they are.
 
-    python3 -I scripts/build-spain-map.py <ne_10m_admin_1_states_provinces.geojson> assets/maps/spain-provinces.svg
+    python3 -I scripts/build-spain-map.py <ne_10m_admin_1_states_provinces.geojson> assets/maps/spain-provinces.svg \
+        [<es-atlas municipalities.json> assets/maps/municipalities]
 
 Only numbers and the ISO 3166-2 code are read from the source: every name, id and element of the
 output is written here. Lambert conformal conic (standard parallels 37° and 43°), Douglas-Peucker,
@@ -104,6 +107,8 @@ def main(source, out):
     paths = {}
     for code in main_codes:
         paths[code] = [[to_svg(x, y) for x, y in ring] for ring in projected[code]]
+    # how each province's kilometres become the map's units: what the municipalities are drawn with
+    placers = {code: to_svg for code in main_codes}
 
     # the Canary Islands' inset, in the sea at the bottom right, at four fifths of the mainland's scale
     can = [p for c in CANARIES for r in projected[c] for p in r]
@@ -113,8 +118,10 @@ def main(source, out):
     can_w, can_h = (cmaxx - cminx) * kc + 2 * box_pad, (cmaxy - cminy) * kc + 2 * box_pad
     bottom = pad + main_h
     can_x, can_y = pad + width - can_w, bottom - can_h
+    canary = lambda x, y: (can_x + box_pad + (x - cminx) * kc, can_y + box_pad + (cmaxy - y) * kc)
     for code in CANARIES:
-        paths[code] = [[(can_x + box_pad + (x - cminx) * kc, can_y + box_pad + (cmaxy - y) * kc) for x, y in ring] for ring in projected[code]]
+        paths[code] = [[canary(x, y) for x, y in ring] for ring in projected[code]]
+        placers[code] = canary
     frames = [(can_x, can_y, can_w, can_h)]
 
     # Ceuta and Melilla, each in its own small box at the bottom left, enlarged to be seen
@@ -127,7 +134,9 @@ def main(source, out):
         kk = (city_box - 16) / max(x1 - x0, y1 - y0)
         ox = cx + (city_box - (x1 - x0) * kk) / 2
         oy = bottom - city_box + (city_box - (y1 - y0) * kk) / 2
-        paths[code] = [[(ox + (x - x0) * kk, oy + (y1 - y) * kk) for x, y in ring] for ring in projected[code]]
+        city = lambda x, y, ox=ox, oy=oy, x0=x0, y1=y1, kk=kk: (ox + (x - x0) * kk, oy + (y1 - y) * kk)
+        paths[code] = [[city(x, y) for x, y in ring] for ring in projected[code]]
+        placers[code] = city
         frames.append((cx, bottom - city_box, city_box, city_box))
         cx += city_box + 8
 
@@ -163,7 +172,84 @@ def main(source, out):
     )
     open(out, 'w', encoding='utf-8').write(svg)
     print(f'{len(out_paths)} provinces, {len(svg)} bytes, viewBox {width + 2 * pad:.0f}x{height:.0f}')
+    return placers, f'0 0 {width + 2 * pad:.0f} {height:.0f}'
+
+
+def municipalities(source, outdir, placers, viewbox):
+    """One file per province: its municipalities, `id="m-<INE code>"`, in the provinces' map's own frame.
+
+    Only the TopoJSON's arcs and each geometry's id (the INE's five digits) are read: no name, no property.
+    Each shared border is one arc, simplified once, so neighbours keep meeting exactly — no slivers, no gaps.
+    """
+    import os
+    topo = json.load(open(source, encoding='utf-8'))
+    (sx, sy), (tx, ty) = topo['transform']['scale'], topo['transform']['translate']
+    arcs = []
+    for arc in topo['arcs']:
+        x = y = 0
+        points = []
+        for dx, dy in arc:
+            x, y = x + dx, y + dy
+            points.append((tx + x * sx, ty + y * sy))
+        arcs.append(points)
+    by_province = {}
+    for geometry in topo['objects']['municipalities']['geometries']:
+        ine = str(geometry.get('id') or '')
+        if len(ine) == 5 and ine.isdigit() and ine[:2] in placers:
+            by_province.setdefault(ine[:2], []).append((ine, geometry))
+    os.makedirs(outdir, exist_ok=True)
+    total = 0
+    for code in sorted(by_province):
+        place = placers[code]
+        lon0 = -15.5 if code in CANARIES else -3.5
+        drawn = {}
+
+        def arc_of(index):
+            i = index if index >= 0 else ~index
+            if i not in drawn:
+                line = [place(*lcc(lon, lat, lon0)) for lon, lat in arcs[i]]
+                drawn[i] = dp(line, 0.06) if len(line) > 2 else line
+            return drawn[i] if index >= 0 else drawn[i][::-1]
+
+        out_paths = []
+        for ine, geometry in sorted(by_province[code]):
+            polygons = geometry['arcs'] if geometry['type'] == 'MultiPolygon' else [geometry['arcs']]
+            rings = []
+            for polygon in polygons:
+                for ring_arcs in polygon:
+                    ring = []
+                    for index in ring_arcs:
+                        line = arc_of(index)
+                        ring += line[1:] if ring else line
+                    rings.append(ring)
+            biggest = max(rings, key=area)
+            parts = []
+            for ring in rings:
+                if ring is not biggest and area(ring) < 0.02:
+                    continue
+                pts = []
+                for x, y in ring[:-1] if ring[0] == ring[-1] else ring:
+                    p = f'{x:.1f},{y:.1f}'
+                    if not pts or pts[-1] != p:
+                        pts.append(p)
+                if len(pts) >= 3:
+                    parts.append(f'M{" ".join(pts)}Z')
+            if parts:
+                out_paths.append(f'<path id="m-{ine}" data-ine="{ine}" d="{"".join(parts)}"/>')
+        svg = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<!-- The municipalities of province {code} (INE codes), in the frame of spain-provinces.svg. Source: '
+            'Instituto Geográfico Nacional (CC BY 4.0), through es-atlas 0.6.0. Projected, simplified and written by '
+            'showcase/scripts/build-spain-map.py. -->\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}">\n'
+            f'<g id="es-municipalities" data-ine="{code}">\n' + '\n'.join(out_paths) + '\n</g>\n</svg>\n'
+        )
+        open(os.path.join(outdir, f'es-{code}.svg'), 'w', encoding='utf-8').write(svg)
+        total += len(svg)
+    print(f'{sum(len(v) for v in by_province.values())} municipalities in {len(by_province)} files, {total} bytes')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    placers, viewbox = main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) > 4:
+        municipalities(sys.argv[3], sys.argv[4], placers, viewbox)
