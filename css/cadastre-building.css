@@ -49,7 +49,9 @@
 .cadb-btn.is-open-button:hover { background: #1e293b; }
 
 /* ---- in the scene ---- */
-.cadb-tag { padding: 6px 10px; border-radius: 9999px; background: #0f172a; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25); transform: translateY(-14px); }
+/* the label of the property chosen: a point the script moves beside the building (placeLabel/sideLabel), the pill centred on it */
+.cadb-tag { width: 0; height: 0; pointer-events: none; }
+.cadb-tag > span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); padding: 6px 10px; border-radius: 9999px; background: #0f172a; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25); }
 .cadb-tag small { margin-left: 4px; font-weight: 500; opacity: 0.75; }
 .cadb-tip { position: absolute; z-index: 6; display: none; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: #fff; border: 1px solid rgba(15, 23, 42, 0.08); font-size: 11px; font-weight: 600; color: #334155; white-space: nowrap; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1); }
 .cadb-cardinal { padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.75); font-family: 'Outfit', sans-serif; font-size: 11px; font-weight: 800; color: #64748b; }
@@ -69,7 +71,7 @@
 .cadb-corner span i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary, #00a76f); }
 .cadb-corner button { pointer-events: auto; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); font-size: 11px; color: #334155; cursor: pointer; transition: transform 150ms, background 150ms; }
 .cadb-corner button:hover { background: #fff; transform: translateY(-1px); }
-.cadb-stage.is-corner .cadb-tag { font-size: 10px; padding: 5px 9px; }
+.cadb-stage.is-corner .cadb-tag > span { font-size: 10px; padding: 5px 9px; }
 .cadb-stage.is-corner .cadb-tag small { display: none; }
 
 /* ---- expanded: the whole window ---- */

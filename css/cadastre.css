@@ -332,8 +332,13 @@ body.cad-no-app .cad-try, body.cad-no-app .cad-workbench, body.cad-no-app .cad-b
 .cad-segment input:checked + span { background: #fff; color: var(--primary, #00a76f); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
 .cad-segment input:focus-visible + span { outline: 2px solid var(--primary, #00a76f); outline-offset: 1px; }
 .cad-segment.is-small span { padding: 5px 10px; font-size: 9px; }
-.cad-segment.is-start { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; }
-.cad-segment.is-start span { justify-content: center; padding: 8px 10px; }
+/* where the address starts: a real two-way switch — each choice owns half, and one thumb slides under the one chosen */
+.cad-segment.is-start { position: relative; align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.cad-segment.is-start::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); transition: transform 200ms ease; }
+.cad-segment.is-start:has(label:nth-child(2) input:checked)::before { transform: translateX(100%); }
+.cad-segment.is-start label { position: relative; display: flex; }
+.cad-segment.is-start span { flex: 1; justify-content: center; padding: 8px 10px; }
+.cad-segment.is-start input:checked + span { background: transparent; box-shadow: none; }
 
 /* ---- the steps ---- */
 .cad-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

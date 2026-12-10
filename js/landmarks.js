@@ -71,7 +71,11 @@ function prism(geometry, local, base, height) {
     });
 }
 
-export function mount(element, { autoRotate = true } = {}) {
+/**
+ * A 3D view in `element`. `room`: how far the camera stands back from the building's bounding sphere —
+ * 1.45 leaves room for a card over a corner; a band with nothing over the building can stand nearer.
+ */
+export function mount(element, { autoRotate = true, room = 1.45 } = {}) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
@@ -117,7 +121,8 @@ export function mount(element, { autoRotate = true } = {}) {
         const edges = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.35 });
         // the building's outside: its parts, each its own number of floors
         const parts = answer.shape?.parts || [];
-        const layout = answer.layout?.floors || [];
+        // a floor the API cannot place (no `level`: a floor no table knows) is never drawn — at no height it would be NaN
+        const layout = (answer.layout?.floors || []).filter(floor => Number.isInteger(floor.level));
         const shell = parts.flatMap(p => prism(p.footprint, local, 0, Math.max(1, p.floors_above_ground || 1) * FLOOR));
         const under = parts.filter(p => p.floors_below_ground).flatMap(p => prism(p.footprint, local, -p.floors_below_ground * FLOOR, p.floors_below_ground * FLOOR));
         if (shell.length) {
@@ -160,7 +165,7 @@ export function mount(element, { autoRotate = true } = {}) {
         controls.target.copy(centre);
         // the whole building in view, a tower's top included: its bounding sphere fitted to the narrower of the two angles
         const half = THREE.MathUtils.degToRad(camera.fov / 2), narrower = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
-        const distance = (span / 2) / Math.sin(narrower) * 1.45;   // room for the card over the top-left corner
+        const distance = (span / 2) / Math.sin(narrower) * room;   // 1.45: room for the card over the top-left corner
         const towards = new THREE.Vector3(0.9, 0.55, 0.9).normalize().multiplyScalar(distance);
         camera.position.copy(centre).add(towards);
         camera.near = Math.max(0.5, span / 200); camera.far = span * 40; camera.updateProjectionMatrix();
@@ -189,10 +194,18 @@ export function mount(element, { autoRotate = true } = {}) {
     const observer = new ResizeObserver(size);
     observer.observe(element);
     size();
-    (function loop() { frameId = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+    // drawn only while it can be seen: scrolled away, or taken out of the page (a view switched), it costs nothing
+    let seen = true;
+    const watcher = new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; });
+    watcher.observe(element);
+    (function loop() {
+        frameId = requestAnimationFrame(loop);
+        if (!seen || !element.isConnected) return;
+        controls.update(); renderer.render(scene, camera);
+    })();
 
     return {
         show,
-        dispose() { cancelAnimationFrame(frameId); observer.disconnect(); clear(); renderer.dispose(); element.innerHTML = ''; },
+        dispose() { cancelAnimationFrame(frameId); observer.disconnect(); watcher.disconnect(); clear(); renderer.dispose(); element.innerHTML = ''; },
     };
 }

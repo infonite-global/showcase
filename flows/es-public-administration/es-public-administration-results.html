@@ -17,6 +17,14 @@
 <link href="../../css/results-kit.css?v=7" rel="stylesheet">
 <link href="../../css/es-public-administration-records.css?v=5" rel="stylesheet">
 <link href="../../css/results-rail.css?v=4" rel="stylesheet">
+<!-- EXPERIMENT (home hero) from here: the customer's home in 3D from the Cadastre API — its stylesheet, and three.js
+     for it (the import map). js/home-hero.js says how to remove it. -->
+<link href="../../css/home-hero.css?v=18" rel="stylesheet">
+<script type="importmap">
+  { "imports": { "three": "../../assets/vendor/three-0.170.0/three.module.min.js",
+                 "three/addons/": "../../assets/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+<!-- EXPERIMENT (home hero) to here -->
 <style>
       /* Material 3 Design Tokens */
       :root {
@@ -352,8 +360,9 @@
 <script src="../../js/nav-banner.js?v=10"></script>
 <script src="../../js/flows-manager.js?v=8"></script>
 <script src="../../js/es-public-administration-presets.js?v=3"></script>
-<script src="../../js/results-kit.js?v=10"></script>
+<script src="../../js/results-kit.js?v=11"></script>
 <script src="../../js/es-public-administration-records.js?v=5"></script>
+<script type="module" src="../../js/home-hero.js?v=19"></script> <!-- EXPERIMENT (home hero) -->
 <script src="../../js/session-launcher.js?v=2"></script>
 <script>
     let pollTimer = null;
@@ -1044,6 +1053,7 @@
             renderIdentityBanner();
             currentActiveCategory = getFirstActiveCategory();
             await switchDashboardView(currentActiveCategory);
+            window.InfoniteHomeHero?.offer(profileOf()); // EXPERIMENT (home hero): js/home-hero.js
             
         } catch (error) {
             if (isCancelledSession(session)) window.cancelledResultsChecked = true;

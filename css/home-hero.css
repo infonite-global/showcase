@@ -1,0 +1,116 @@
+/*
+ * home-hero.css — 🧪 EXPERIMENT (home hero), Ádler 2026-12-09: the customer's home in 3D at the top of the
+ * results of Financial Rider and Spain Public Administration (js/home-hero.js says what it does and how
+ * to remove it). Class prefix `hh-`.
+ *
+ * `.hh`, `.hh-stage` and `.hh-open`: inside the header of the view the results open on (`.hh-host`) — the
+ * address small under its title, and the building small on the header's right, at the title's height,
+ * turning in the background (no pointer, no room), with «View in 3D» floating at its foot. They appear when the answer comes (`is-in`), so nothing
+ * is reserved for a home that may never be drawn.
+ * `.hh-view`: that whole view, over everything — the profile included.
+ * `.hh-addr`: the profile's «View in 3D» on an address.
+ */
+
+/* in the header of the view the results open on: the address under its title, the building on its right */
+.hh-host { position: relative; }
+.hh-host > .min-w-0 { position: relative; z-index: 1; }
+/* the building sits BEHIND the page's cards (z-index -1: under every block of the view, over its ground),
+   beside the title: only the edge of its base meets the first card below the header */
+.hh-stage { position: absolute; z-index: -1; top: -150px; bottom: -150px; right: -24px; width: min(54%, 700px); pointer-events: none; opacity: 0; transition: opacity 900ms ease-out;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 94%, transparent 100%), linear-gradient(180deg, transparent 0, #000 14%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 94%, transparent 100%), linear-gradient(180deg, transparent 0, #000 14%);
+  mask-composite: intersect; }
+.rk-shell:has(.hh-host) .rk-me { position: relative; z-index: 3; }
+.hh-stage.is-in { opacity: 1; }
+/* «View in 3D», floating at the building's foot, on its right: level with the card's last line and clear of
+   both the card and the building's base (over the base it was lost in the drawing) */
+.hh-open { position: absolute; z-index: 2; bottom: 2px; right: 0; transform: translateY(4px); opacity: 0; padding: 6px 13px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(6px); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); transition: opacity 600ms ease-out 300ms, transform 600ms ease-out 300ms, background 150ms; }
+.hh-open.is-in { opacity: 1; transform: none; }
+.hh-open:hover { background: #fff; }
+.hh-stage canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+.hh-stage .lmk-tip { display: none; }
+
+.hh { position: relative; display: flex; flex-direction: column; gap: 3px; width: fit-content; max-width: min(620px, 50vw); margin-top: 12px; padding: 9px 38px 10px 14px; border: 1px solid rgba(15, 23, 42, 0.09); border-radius: 14px; background: rgba(255, 255, 255, 0.55); backdrop-filter: blur(6px); opacity: 0; transform: translateY(4px); transition: opacity 500ms ease-out, transform 500ms ease-out; }
+.hh.is-in { opacity: 1; transform: none; }
+.hh-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.14em; color: #94a3b8; }
+.hh-eyebrow i { color: var(--primary, #00a76f); }
+.hh-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.hh-address { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; font-size: 13px; line-height: 1.35; color: #64748b; }
+.hh-address i { align-self: center; font-size: 11px; color: var(--primary, #00a76f); }
+.hh-address b { font-weight: 800; color: #0f172a; }
+.hh-address span { font-weight: 500; }
+.hh-unit { font-style: normal; font-weight: 700; color: #334155; }
+.hh-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; border: 1px solid rgba(var(--primary-rgb, 0, 167, 111), 0.35); background: rgba(var(--primary-rgb, 0, 167, 111), 0.07); font: inherit; font-size: 10.5px; font-weight: 800; color: rgb(var(--primary-rgb, 0, 167, 111)); white-space: nowrap; cursor: pointer; transition: background 150ms; }
+.hh-btn:hover { background: rgba(var(--primary-rgb, 0, 167, 111), 0.14); }
+.hh-hide { position: absolute; top: 7px; right: 7px; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 9999px; border: 0; background: transparent; font-size: 11px; color: #94a3b8; cursor: pointer; }
+.hh-hide:hover { background: rgba(15, 23, 42, 0.06); color: #475569; }
+.hh-facts-line { font-size: 11.5px; font-weight: 600; line-height: 1.4; color: #475569; }
+.hh-note { font-size: 10.5px; font-weight: 500; line-height: 1.45; color: #94a3b8; }
+.hh-mode { display: inline-block; margin-right: 4px; padding: 0 7px; border-radius: 9999px; background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); font-weight: 700; color: rgb(var(--primary-rgb, 0, 167, 111)); }
+.hh-source { margin-left: 4px; color: #b6c0cc; }
+
+/* the whole view's buttons */
+.hh-view .hh-btn { padding: 9px 14px; border-radius: 12px; border-color: rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #334155; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+.hh-view .hh-btn:hover { background: #fff; border-color: #cbd5e1; }
+
+@media (max-width: 767px) {
+  .hh { max-width: 100%; }
+  .hh-stage { top: -70px; bottom: -60px; right: 0; width: 56%; opacity: 0; }
+  .hh-stage.is-in { opacity: 0.75; }
+  .hh-open { right: 0; bottom: auto; top: 0; }
+}
+
+/* ---- the whole window ---- */
+html.hh-locked { overflow: hidden; }
+.hh-view { position: fixed; inset: 0; z-index: 2000; background: linear-gradient(180deg, #e3eaf1 0%, #eef2f6 55%, #f4f7fa 100%); animation: hh-in 260ms ease-out; }
+@keyframes hh-in { from { opacity: 0.3; } to { opacity: 1; } }
+.hh-view-stage { position: absolute; inset: 0; }
+.hh-view-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+.hh-view-none { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #64748b; }
+.hh-view .lmk-tip { position: absolute; left: 0; top: 0; z-index: 5; padding: 5px 9px; border-radius: 8px; background: #fff; border: 1px solid rgba(15, 23, 42, 0.08); font-size: 11px; font-weight: 600; color: #334155; white-space: nowrap; pointer-events: none; opacity: 0; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1); }
+.hh-view .lmk-tip.is-on { opacity: 1; }
+.hh-view-top { position: absolute; z-index: 3; top: 18px; left: 20px; right: 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; }
+.hh-view-top > * { pointer-events: auto; }
+.hh-view-card { display: flex; flex-direction: column; gap: 2px; max-width: min(440px, calc(100% - 120px)); padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); border: 1px solid rgba(15, 23, 42, 0.08); backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); }
+.hh-view-card b { margin-top: 6px; font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 800; line-height: 1.15; color: #0f172a; }
+.hh-view-card > span:not(.hh-eyebrow) { font-size: 12px; font-weight: 500; color: #64748b; }
+.hh-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hh-facts em { font-style: normal; padding: 4px 9px; border-radius: 9999px; background: #f1f5f9; font-size: 11px; font-weight: 600; color: #334155; }
+.hh-metres { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 10px 0 0; font-size: 12px; line-height: 1.35; }
+.hh-metres dt { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: #94a3b8; padding-top: 2px; }
+.hh-metres dd { margin: 0; font-weight: 600; color: #334155; }
+.hh-why { margin-top: 8px; font-size: 10.5px !important; line-height: 1.45; color: #94a3b8 !important; }
+.hh-facts em.is-mode { background: rgba(var(--primary-rgb, 0, 167, 111), 0.1); color: rgb(var(--primary-rgb, 0, 167, 111)); }
+.hh-legend { position: absolute; z-index: 3; right: 20px; top: 76px; display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(15, 23, 42, 0.08); font-size: 11px; font-weight: 600; color: #334155; pointer-events: none; }
+.hh-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.hh-legend i { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(15, 23, 42, 0.15); }
+.hh-view-note { position: absolute; z-index: 3; left: 20px; right: 20px; bottom: 16px; max-width: 760px; padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(8px); font-size: 11px; line-height: 1.5; color: #64748b; pointer-events: none; }
+.hh-view-note b { font-weight: 700; color: #334155; }
+@media (max-width: 899px) {
+  .hh-view-top { top: 12px; left: 12px; right: 12px; }
+  .hh-view-card b { font-size: 17px; }
+  .hh-view-top .hh-btn span, .hh-legend { display: none; }
+  .hh-view-note { left: 12px; right: 12px; bottom: 12px; }
+}
+
+/* ---- the profile's addresses ---- */
+.hh-addr { display: inline-flex; flex: none; margin-left: 8px; }
+.rk-address img + .hh-addr { margin-left: 8px; }
+.rk-address img:has(+ .hh-addr) { margin-left: auto; }
+.rk-address:not(:has(img)) .hh-addr { margin-left: auto; }
+.hh-addr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 9999px; border: 1px solid rgba(var(--primary-rgb, 0, 167, 111), 0.35); background: rgba(var(--primary-rgb, 0, 167, 111), 0.07); font: inherit; font-size: 10.5px; font-weight: 800; color: rgb(var(--primary-rgb, 0, 167, 111)); white-space: nowrap; cursor: pointer; transition: background 150ms; }
+.hh-addr-btn:hover { background: rgba(var(--primary-rgb, 0, 167, 111), 0.14); }
+.hh-addr-btn:disabled { cursor: progress; opacity: 0.75; }
+.hh-addr-btn i { color: inherit !important; margin-top: 0 !important; }
+.hh-addr small { display: block; max-width: 190px; font-size: 10.5px; font-weight: 600; line-height: 1.3; color: #94a3b8; text-align: right; cursor: help; }
+/* a phone: the address keeps its line, and what the experiment adds goes under it */
+@media (max-width: 640px) {
+  .rk-address:has(.hh-addr) { flex-wrap: wrap; row-gap: 6px; }
+  .rk-address:has(.hh-addr) > span:first-of-type { flex: 1 1 calc(100% - 60px); }
+  .rk-address:has(.hh-addr) .hh-addr { flex-basis: 100%; margin-left: 22px; }
+  .hh-addr small { max-width: none; text-align: left; }
+}
+
+@media (prefers-reduced-motion: reduce) { .hh, .hh-stage, .hh-open { transition: none; } .hh-view { animation: none; } }
+.hh-view-wait { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); font-size: 12px; font-weight: 600; color: #64748b; pointer-events: none; }

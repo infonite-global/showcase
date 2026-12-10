@@ -788,6 +788,7 @@
                     ${addresses || '<span class="rk-muted">No address returned.</span>'}
                 </div>
             </div>`;
+        window.InfoniteHomeHero?.profile(modal, listOf(person.addresses).filter(isRecord)); // EXPERIMENT (home hero): «View in 3D» on each address, js/home-hero.js
         modal.classList.add('is-open');
         document.body.classList.add('overflow-hidden');
         showPhoto(document.getElementById('rkProfileAvatar'), photo);

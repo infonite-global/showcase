@@ -133,9 +133,12 @@ function sceneOf(answer, around) {
     const measured = roof && tallest.floors_above_ground ? Number(roof.value) / tallest.floors_above_ground : NaN;
     const storey = Number.isFinite(measured) && measured > 2.2 && measured < 6 ? measured : FLOOR_M;
     // the floors: their names from the answer, one level each (two floors may share one: a penthouse and an attic)
+    // A floor the API cannot place (`level` absent: a floor no table knows, as Bizkaia's `E1`) is listed by name and
+    // NEVER drawn — a slab at no height made every coordinate NaN and blanked the whole view (2026-12-10, Gran Vía 25).
+    const placed = (f) => Number.isInteger(f?.level);
     const names = new Map(), byValue = new Map();
-    listOf(answer.floors).forEach(f => { byValue.set(String(f.floor), f.label); names.set(f.level, [...(names.get(f.level) || []), f.label]); });
-    listOf(answer.layout?.floors).forEach(f => { if (!(names.get(f.level) || []).includes(f.label)) names.set(f.level, [...(names.get(f.level) || []), f.label]); });
+    listOf(answer.floors).forEach(f => { byValue.set(String(f.floor), f.label); if (placed(f)) names.set(f.level, [...(names.get(f.level) || []), f.label]); });
+    listOf(answer.layout?.floors).filter(placed).forEach(f => { if (!(names.get(f.level) || []).includes(f.label)) names.set(f.level, [...(names.get(f.level) || []), f.label]); });
     parts.forEach(p => {
         for (let l = 0; l < (p.floors_above_ground || 0); l++) if (!names.has(l)) names.set(l, [l === 0 ? 'Ground floor' : `Floor ${l}`]);
         for (let l = 1; l <= (p.floors_below_ground || 0); l++) if (!names.has(-l)) names.set(-l, [`Basement ${l}`]);
@@ -144,7 +147,7 @@ function sceneOf(answer, around) {
     names.forEach((list, level) => { levels[level] = { name: list.join(' · '), base: level < 0 ? level * BELOW_M : level * storey, height: level < 0 ? BELOW_M : storey }; });
     // the slabs: the layout's units where it has them; otherwise each part, floor by floor
     const slabs = [];
-    const layout = listOf(answer.layout?.floors);
+    const layout = listOf(answer.layout?.floors).filter(placed);
     if (layout.length) {
         layout.forEach(f => listOf(f.units).forEach(u => polygonsOf(u.footprint).forEach(p => slabs.push([f.level, upper(u.cadastral_reference) || null, ring(p), u.use]))));
     } else {
@@ -657,11 +660,76 @@ function start() {
             }
         });
     }
-    function placeLabel() {
+    /**
+     * The label of the property chosen stands BESIDE the building, at the property's height — never over its middle
+     * (maintainer, 2026-12-10: over a courtyard block it sat in the courtyard, on top of the drawing).
+     *
+     * It goes WITH the turn a little, and stops at an end (maintainer, 2026-12-10: pinned to a corner of the building it
+     * jumped back each time another corner became the outermost). It keeps to its side — the building's left edge on
+     * screen, or its right edge when the left has no room for the pill (the hero's text, the open view's panel or the
+     * stage's edge in the way), or over its top when neither has — and on that side it swings, `labelT` from 0 to 1,
+     * SWING pixels from end to end, the way the building's near face moves: a quarter turn takes it from one end to the
+     * other, and at an end it stays however long the turn goes on; only turning back takes it to the other end. It
+     * changes side only when its side has no room left. What is drawn eases towards that place every frame, so
+     * nothing ever jumps.
+     *
+     * `placeLabel` measures the building and the property's height (the choice or the floors changed); `sideLabel` places
+     * the pill (every frame the label is shown).
+     */
+    let labelAt = null, labelT = null, labelPx = null, lastTurn = null, labelSide = null;
+    /** Which way the pill moves with the turn: with the building's near face (a turn of the view to the left moves it right). */
+    const WITH_THE_TURN = -1;
+    /** How far the pill swings with the turn, end to end, in pixels. */
+    const SWING = 56;
+    function placeLabel({ fresh = false } = {}) {
+        if (fresh) labelT = labelPx = lastTurn = labelSide = null;
         const u = unitOf(S.chosen);
-        if (!u) return;
+        if (!u) { labelAt = null; return; }
         const main = boxOf(u.id, u.level), at = main.isEmpty() ? boxOf(u.id) : main;
-        label.position.set((at.min.x + at.max.x) / 2, at.max.y, (at.min.z + at.max.z) / 2);
+        const whole = new THREE.Box3();
+        meshes.forEach(m => { m.updateMatrixWorld(); whole.expandByObject(m); });
+        const box = whole.isEmpty() ? at : whole, y = (at.min.y + at.max.y) / 2, mid = box.getCenter(new THREE.Vector3());
+        labelAt = { y, box, centre: new THREE.Vector3(mid.x, y, mid.z), top: new THREE.Vector3(mid.x, box.max.y, mid.z) };
+        sideLabel();
+    }
+    /** Where on the stage, in pixels from its left, the pill may go: clear of the hero's text and of the open view's panel. */
+    function labelRoom() {
+        const r = stage.getBoundingClientRect(), shown = (el) => el && el.offsetParent !== null && el.getBoundingClientRect().width > 0;
+        const text = stage.querySelector('.cadb-pitch-text'), panel = chrome.querySelector('.cadb-panel');
+        return {
+            from: shown(text) && !S.open ? text.getBoundingClientRect().right - r.left + 12 : 8,
+            to: shown(panel) && S.open ? panel.getBoundingClientRect().left - r.left - 12 : r.width - 8,
+        };
+    }
+    function sideLabel() {
+        if (!labelAt) return;
+        const { y, box } = labelAt, w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+        const onScreen = (v) => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, z: p.z }; };
+        let lo = Infinity, hi = -Infinity;
+        for (const x of [box.min.x, box.max.x]) for (const z of [box.min.z, box.max.z]) {
+            const sx = onScreen(new THREE.Vector3(x, y, z)).x;
+            lo = Math.min(lo, sx); hi = Math.max(hi, sx);
+        }
+        const pill = tagEl.firstElementChild, half = (pill?.offsetWidth || 0) / 2, tall = pill?.offsetHeight || 0, room = labelRoom();
+        const L = lo - 14 - half, R = hi + 14 + half, fitsL = L - half >= room.from, fitsR = R + half <= room.to;
+        // its side: kept while it has room
+        if (!(labelSide === 'left' && fitsL) && !(labelSide === 'right' && fitsR)) labelSide = fitsL ? 'left' : fitsR ? 'right' : 'top';
+        // the turn since the last frame, in radians around the building, swings it — and an end holds it
+        const v = camera.position.clone().sub(controls.target), turn = Math.atan2(v.x, v.z);
+        const d = lastTurn === null ? 0 : Math.atan2(Math.sin(turn - lastTurn), Math.cos(turn - lastTurn));
+        lastTurn = turn;
+        if (labelT === null) labelT = 0.5;
+        labelT = Math.min(1, Math.max(0, labelT + WITH_THE_TURN * d / (Math.PI / 2)));
+        const centre = onScreen(labelAt.centre), top = onScreen(labelAt.top);
+        // on the left its near end touches the building's edge; on the right, too; over the top it swings about the middle
+        const goal = labelSide === 'left' ? { x: L + (labelT - 1) * SWING, y: centre.y }
+            : labelSide === 'right' ? { x: R + labelT * SWING, y: centre.y }
+            : { x: top.x + (labelT - 0.5) * SWING, y: top.y - 12 - tall / 2 };
+        goal.x = Math.min(room.to - half, Math.max(room.from + half, goal.x));
+        labelPx = labelPx ? { x: labelPx.x + (goal.x - labelPx.x) * 0.2, y: labelPx.y + (goal.y - labelPx.y) * 0.2 } : goal;
+        // back into the scene, at the building's depth: the label renderer draws it where the pill was placed
+        const at = new THREE.Vector3(labelPx.x / w * 2 - 1, 1 - labelPx.y / h * 2, centre.z).unproject(camera);
+        label.position.copy(label.parent ? label.parent.worldToLocal(at) : at);
     }
     function choose(id, { move = true } = {}) {
         const u = unitOf(id);
@@ -671,8 +739,8 @@ function start() {
         paint();
         renderPanel();
         if (!u) { if (move) frame(false); return; }
-        tagEl.innerHTML = `${esc(u.line)}<small>${esc(u.use)} · ${m2(u.surface)}</small>`;
-        placeLabel();
+        tagEl.innerHTML = `<span>${esc(u.line)}<small>${esc(u.use)} · ${m2(u.surface)}</small></span>`;
+        placeLabel({ fresh: true });
         if (!move) return;
         const c = boxOf(u.id).getCenter(new THREE.Vector3());
         if (u.level < 0) look(c, Math.max(reach * 2.6, 45), Math.max(reach * 0.9, 14));
@@ -985,6 +1053,7 @@ function start() {
         });
         if (moved) placeLabel();
         label.visible = !!S.chosen && age > arrived;
+        if (label.visible) sideLabel(); else lastTurn = null;
         const goal = S.under ? 0.18 : 0.88;
         ground.material.opacity += (goal - ground.material.opacity) * 0.12;
         const k = ground.material.opacity / 0.88;

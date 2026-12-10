@@ -253,7 +253,7 @@
     const REAL_ADDRESS_EXAMPLES = [
         { line: 'C/ gran via 25, Bilbao', what: 'Diputación Foral de Bizkaia', hint: 'the type as “C/”, half the street’s name', gets: 'building', cadastre: 'es-bizkaia', fields: { region_code: '48', municipality_name: 'Bilbao', street_name: 'C/ gran via', number: '25' } },
         { line: 'Karlos III.a etorbidea 2 — 31002', what: 'Palacio de Navarra', hint: 'the Basque name of a street recorded in Spanish, the postal code alone', gets: 'building', cadastre: 'es-navarra', fields: { postal_code: '31002', street_name: 'Karlos III.a etorbidea', number: '2' } },
-        { line: 'pl españa 1, vitoria', what: 'Vitoria-Gasteiz City Hall', hint: 'an abbreviated type, half the city’s name', gets: 'building', cadastre: 'es-alava', fields: { region_code: '01', municipality_name: 'vitoria', street_name: 'pl españa', number: '1' } },
+        { line: 'pl españa 1, vitoria', what: 'Vitoria-Gasteiz City Hall — its 1995 building', hint: 'an abbreviated type, half the city’s name', gets: 'building', cadastre: 'es-alava', fields: { region_code: '01', municipality_name: 'vitoria', street_name: 'pl españa', number: '1' } },
         { line: 'Abandoibarra etorbidea 2 — 48009', what: 'Guggenheim Museum Bilbao', hint: 'four properties at one number: equally likely', gets: 'building', cadastre: 'es-bizkaia', fields: { postal_code: '48009', street_name: 'Abandoibarra etorbidea', number: '2' } },
         { line: 'abandoibara 2, bilbo', what: 'Guggenheim Museum Bilbao', hint: 'two names misspelt: found, and the probability says to ask', gets: 'building', cadastre: 'es-bizkaia', fields: { region_code: '48', municipality_name: 'bilbo', street_name: 'abandoibara', number: '2' } },
         { edge: true, line: 'Calle de la Demostración 1, Bilbao', hint: 'a street that does not exist: an empty list, not an error', gets: 'none', cadastre: 'es-bizkaia', fields: { region_code: '48', municipality_name: 'Bilbao', street_name: 'Calle de la Demostración', number: '1' } },
@@ -264,7 +264,7 @@
     const REAL_REFERENCE_EXAMPLES = [
         { title: '310000000001675298YY', hint: 'Palacio de Navarra', gets: 'reference', cadastre: 'es-navarra', fields: { cadastral_reference: '310000000001675298YY' } },
         { title: 'N9564181R', hint: 'Diputación Foral de Bizkaia', gets: 'reference', cadastre: 'es-bizkaia', fields: { cadastral_reference: 'N9564181R' } },
-        { title: '596007960A00010001CR', hint: 'Vitoria-Gasteiz City Hall', gets: 'reference', cadastre: 'es-alava', fields: { cadastral_reference: '596007960A00010001CR' } },
+        { title: '596007960A00010001CR', hint: 'Vitoria-Gasteiz City Hall — its 1995 building', gets: 'reference', cadastre: 'es-alava', fields: { cadastral_reference: '596007960A00010001CR' } },
         { title: 'N-956 4181 R', hint: 'as typed', gets: 'reference', cadastre: 'es-bizkaia', fields: { cadastral_reference: 'N-956 4181 R' } },
         { edge: true, title: 'N9564181R in es-navarra', hint: 'the right reference, asked of the wrong cadastre: an empty list', gets: 'none', cadastre: 'es-navarra', fields: { cadastral_reference: 'N9564181R', cadastre: 'es-navarra' } },
     ];
@@ -341,7 +341,7 @@
                 street: { q: ['karlos III', 'its Basque spelling'], starts_with: ['carlos', ''] },
             },
             {
-                region: '01', municipality: '01059', streetHas: 'espana', number: ['1', 'Vitoria-Gasteiz City Hall'],
+                region: '01', municipality: '01059', streetHas: 'espana', number: ['1', 'Vitoria-Gasteiz City Hall — its 1995 building'],
                 town: { q: ['vitora', 'a letter missing'], starts_with: ['vito', ''] },
                 street: { q: ['espainia', 'its Basque name'], starts_with: ['espa', ''] },
             },
