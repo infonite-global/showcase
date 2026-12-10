@@ -70,7 +70,7 @@
     const CAPABILITIES_DOCS = 'https://infonite.dev/console/capabilities';
 
     /** The production host, fixed like the widgets service's (js/config.js, HOST_URLS). */
-    const FIXED_HOSTS = { production: 'https://cadastral.infonite.io' };
+    const FIXED_HOSTS = { production: 'https://cadastre.infonite.io' };
     /** The cadastral service's port on a developer machine (apis/cadastral-service). */
     const LOCAL_PORT = 2285;
     const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost|.+\.test)$/i;

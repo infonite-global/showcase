@@ -367,7 +367,14 @@
         if (Q.stage === 'where') return whereOptions(text);
         if (Q.stage === 'done') return doneOptions();
         if (Q.loading || Q.off || Q.problem || !Q.base) return [];
-        if (Q.stage === 'town' || Q.stage === 'street') return nameOptions(Q.stage, c, text);
+        // A long list shown before anything is typed invites scrolling instead of typing (Ádler, 2026-12-10):
+        // a province's towns, a town's streets and a street's numbers wait for the first letter or digit. What
+        // still shows on an empty field: a postal code's few towns, and the public building's «try it», alone.
+        if (Q.stage === 'town' || Q.stage === 'street') {
+            const options = nameOptions(Q.stage, c, text);
+            if (text || (Q.stage === 'town' && c.postal)) return options;
+            return options.filter(o => /^try it/.test(o.sub || '')).slice(0, 1);
+        }
         if (Q.stage === 'number') {
             const chain = chainHere(c);
             let options = listOf(Q.base.data?.options).filter(o => !text || fold(o.number).startsWith(fold(text)));
@@ -375,6 +382,8 @@
             // the public building's number comes first while nothing is typed, on its own street
             const trying = !text && chain && fold(c.street?.label).includes(chain.has) ? chain : null;
             if (trying) options = [...options.filter(o => o.number === trying.number), ...options.filter(o => o.number !== trying.number)];
+            // nothing typed: no list of every number — only the public building's, as a try
+            if (!text) options = trying ? options.filter(o => o.number === trying.number) : [];
             return options.map(o => ({
                 key: `n:${o.number}`, label: o.number, sub: trying && o.number === trying.number ? `try it — ${trying.why}` : (o.postal_code || ''),
                 accept: () => settle({ label: `No. ${o.number}`, patch: { number: o } }),
@@ -396,7 +405,7 @@
         return [];
     }
 
-    /** The first step, here alone: five digits are a postal code; letters, a province or a capital. */
+    /** The first step, here alone: five digits are a postal code; letters, a province, a capital or — asked across the market — any town. */
     function whereOptions(text) {
         Q.preview = null;
         if (!text) {
@@ -431,20 +440,44 @@
             found.push({ rank: -1, outer: true, key: `tp:${pair.code}:${fold(pair.town)}`, label: softCase(pair.town), sub: `town in ${province}`, code: pair.code,
                 accept: () => settle({ label: province, patch: { region: { code: pair.code, name: province }, townText: pair.town } }) });
         }
-        // what resembles nothing here is asked of the regions' own forgiving match, once per pause
-        const forgiving = known('/addresses/regions', { market: MARKET, q: text });
-        if (!found.length && forgiving) {
-            listOf(forgiving.data?.options).forEach(o => found.push({ rank: 3, key: `r:${o.region_code}`, label: o.name, sub: provinceSub(o.region_code), code: o.region_code,
+        // What resembles no province or capital here is most often a town: it is asked of the whole market's towns,
+        // once per pause («Getafe» alone). Only when no town reads like it are the provinces asked, however written
+        // («Asturais») — a second call only after the first found nothing.
+        if (!found.length && text.length >= MIN_Q.where) {
+            const towns = known(...marketTowns(text));
+            listOf(towns?.data?.options).forEach(o => {
+                const province = PROVINCES[o.region_code]?.[0] || o.region_code;
+                const how = looseWords(o.matched_by);
+                found.push({ rank: 3, key: `mt:${o.municipality_code}`, label: o.name, sub: `town in ${province}${how ? ` · ${how}` : ''}`, code: o.region_code,
+                    accept: () => settleTown(o, province) });
+            });
+            // an API that does not search the whole market yet refuses the question: the provinces are asked instead
+            const noTown = towns && (!towns.ok || !listOf(towns.data?.options).length);
+            const forgiving = noTown && known('/addresses/regions', { market: MARKET, q: text });
+            listOf(forgiving?.data?.options).forEach(o => found.push({ rank: 4, key: `r:${o.region_code}`, label: o.name, sub: provinceSub(o.region_code), code: o.region_code,
                 accept: () => settle({ label: o.name, patch: { region: { code: o.region_code, name: o.name } } }) }));
+            if (hasApplication()) {
+                if (!towns) askLater(...marketTowns(text));
+                else if (noTown) askLater('/addresses/regions', { market: MARKET, q: text }, 'Province, however written');
+            }
         }
-        if (!found.length && text.length >= MIN_Q.where && hasApplication()) askLater('/addresses/regions', { market: MARKET, q: text }, 'Province, however written');
         found.sort((a, b) => a.rank - b.rank || !!b.outer - !!a.outer || (answersIn(a.code) === false) - (answersIn(b.code) === false));
         Q.preview = found[0]?.code || null;
         return found.slice(0, 8);
     }
+    /** A town asked for by name across the whole market: no province, no postal code — the API's forgiving `q`. */
+    const marketTowns = (text) => ['/addresses/municipalities', { market: MARKET, q: text, limit: 8 }, 'Town, anywhere'];
+    /** A town found across the market settles its province and itself at once: Backspace takes both back to what was typed. */
+    function settleTown(o, province) {
+        const typed = Q.text;
+        Q.chips.push({ label: province, patch: { region: { code: o.region_code, name: province } }, auto: false, typed });
+        Q.chips.push({ label: o.name, patch: { municipality: o }, auto: false, typed, joined: true });
+        Q.text = '';
+        enterStage();
+    }
     /**
-     * «Getafe, Madrid», «getafe madrid», «Madrid Getafe»: a province named whole at either end, and a town beside it.
-     * The API finds a town only inside its province (or its postal code), so the province is what makes it findable.
+     * «Getafe, Madrid», «getafe madrid», «Madrid Getafe»: a province named whole at either end, and a town beside it —
+     * the town is then asked inside that province, which tells apart two towns of the same name.
      */
     function townAndProvince(text) {
         const words = text.split(/[\s,]+/).filter(Boolean);
@@ -562,7 +595,7 @@
     function back() {
         if (!Q.chips.length) return;
         let chip;
-        do { chip = Q.chips.pop(); } while (chip.auto && Q.chips.length);
+        do { chip = Q.chips.pop(); } while ((chip.auto || chip.joined) && Q.chips.length);
         Q.text = chip.typed || '';
         enterStage({ keepText: true });
     }
@@ -650,9 +683,11 @@
             }
             if (text && !optionsNow().length) {
                 return Q.qKey ? 'Looking for it…'
-                    : `<b>${esc(text)}</b> is not a province or a capital: a town is found inside its province — add it after a comma, like «Getafe, Madrid» — or by its postal code.`;
+                    : known(...marketTowns(text))?.ok === false
+                        ? `<b>${esc(text)}</b> is not a province or a capital: a town is found inside its province — add it after a comma, like «Getafe, Madrid» — or by its postal code.`
+                        : `Nothing in Spain reads like <b>${esc(text)}</b> — no town, no province. Try its postal code.`;
             }
-            return 'Start with the postal code: five digits give the province and narrow the streets. A province or a capital’s name works too.';
+            return 'Start with the postal code: five digits give the province and narrow the streets. A town’s or a province’s name works too.';
         }
         if (Q.off) {
             return isProduction()
@@ -676,7 +711,7 @@
             }
             return cut(Q.base) ? `Many streets in <b>${esc(where)}</b>: type a word of the name, in either language.` : `<b>${total} street${total === 1 ? '' : 's'}</b> in ${esc(where)}: a word of the name is enough.`;
         }
-        if (Q.stage === 'number') return total ? `<b>${esc(softCase(c.street.label))}</b> has ${total} number${total === 1 ? '' : 's'}.` : `The cadastre records no number on ${esc(softCase(c.street.label))}.`;
+        if (Q.stage === 'number') return total ? `<b>${esc(softCase(c.street.label))}</b> has ${total} number${total === 1 ? '' : 's'}: type yours — its first digits are enough.` : `The cadastre records no number on ${esc(softCase(c.street.label))}.`;
         if (Q.stage === 'unit') {
             const q = unitQuestion(c, Q.base);
             const at = `${esc(softCase(c.street.label))} ${esc(c.number.number)}`;
@@ -782,7 +817,7 @@
         easeField();
     }
     function placeholderOf() {
-        if (Q.stage === 'where') return Q.chips.length ? '' : 'Postal code, province or capital';
+        if (Q.stage === 'where') return Q.chips.length ? '' : 'Postal code, town or province';
         if (Q.stage === 'done') return '';
         return { town: 'The town', street: 'A word of the street', number: 'The number', unit: 'Type or pick' }[Q.stage] || '';
     }

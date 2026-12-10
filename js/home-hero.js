@@ -97,7 +97,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------------------------------------------------------------- where the Cadastre API answers
 
 /** The production host, fixed; elsewhere read from the widgets host — the rule js/cadastre.js follows. */
-const FIXED_HOSTS = { production: 'https://cadastral.infonite.io' };
+const FIXED_HOSTS = { production: 'https://cadastre.infonite.io' };
 const LOCAL_PORT = 2285;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost|.+\.test)$/i;
 
