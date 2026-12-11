@@ -54,6 +54,10 @@
  * if they read out of the usual order, block → entrance → staircase → floor → door), and the home is the
  * one that ends up with SURE (0.9) or more of the weight, on an answer that holds every candidate. Anything
  * short of that draws the building and says the home was not found — never a neighbour's flat.
+ * A building's division has ONE name in the cadastre and another in each person's mouth (2026-12-11: a bank's
+ * «bloque: PORTA 2 piso: 3 puerta: A» is the state cadastre's «Es:2 Pl:03 Pt:A»): a token said to be a
+ * block, an entrance or a staircase is read as whichever of them the unit has, when it has none by the name
+ * said (`reads`); and a word a source cut short still names its part («PORTA», «ESCAL»: `partsOf`).
  *
  * THE DRAWING RULE (maintainer, 2026-12-09): the view never draws a shape it does not know. It draws
  * with js/landmarks.js (`mount`/`show`): with a `layout`, unit by unit on its floor, coloured by use
@@ -183,6 +187,14 @@ const CATALAN_POSTAL = /^(03|07|08|12|17|25|43|46)/;
 
 /** The parts of a unit, outermost first: the order an address writes them in. */
 const PART_ORDER = ['block', 'entrance', 'staircase', 'house', 'floor', 'door'];
+/**
+ * The parts that divide a building before its floors. The cadastre records the division under ONE of these
+ * names — the state's has a single field for it, its `Es` — and a person, or the form of the bank that asked
+ * them, says «bloque», «portal» or «escalera» for that same thing (`reads`).
+ */
+const OUTER = new Set(['block', 'entrance', 'staircase', 'house']);
+/** What a token read under another name of the building's division weighs: less than under its own. */
+const OTHER_NAME = 0.8;
 /** Words that say which part the next token is (folded, upper case). */
 const PART_WORDS = {
     BLOQUE: 'block', BLOQ: 'block', BLQ: 'block', BL: 'block',
@@ -191,6 +203,19 @@ const PART_WORDS = {
     PLANTA: 'floor', PLTA: 'floor', PISO: 'floor', PL: 'floor',
     PUERTA: 'door', PTA: 'door', PRTA: 'door', PT: 'door',
 };
+/** The whole words, for one a source cut short: a form's field of seven characters keeps «PORTA 2» of «PORTAL 2». */
+const WHOLE_WORDS = ['BLOQUE', 'PORTAL', 'ESCALERA', 'PLANTA', 'PUERTA'];
+/**
+ * The parts a word names, or null when it names none: its own (`PART_WORDS`), or the whole word it is
+ * the first four letters or more of («PORTA», «ESCALER», «PUERT»). «PORTA» is also a door where Catalan,
+ * Valencian or Galician is spoken, so it names both and the building's units say which it was.
+ */
+function partsOf(word) {
+    const parts = new Set(PART_WORDS[word] ? [PART_WORDS[word]] : []);
+    if (word.length >= 4) WHOLE_WORDS.filter(whole => whole !== word && whole.startsWith(word)).forEach(whole => parts.add(PART_WORDS[whole]));
+    if (word === 'PORTA') parts.add('door');
+    return parts.size ? parts : null;
+}
 /** A floor or a door as people write it, as the API's canonical value (infonite.cadastre.unit_parts). */
 const FLOOR_WORDS = {
     BAJO: '0', BAJA: '0', BJ: '0', BJO: '0', PB: '0', BX: '0', BAIXOS: '0', BAIXA: '0', SOTANO: '-1',
@@ -207,26 +232,43 @@ const DOOR_WORDS = {
 const SIDE_LETTERS = { D: 'right', I: 'left', C: 'centre' };
 
 /**
- * The tokens of what an address says about the home — `{ text, part }`, `part` set when a word or an
- * «º» says which one it is: «Esc 2, 3º B» → 2 (staircase), 3 (floor), B. Letters and figures run
- * together are told apart («3B», «ESC2»); the words that only name a part are not tokens themselves.
+ * The tokens of what an address says about the home — `{ text, parts }`, `parts` the ones a word or an
+ * «º» says it may be (null: nothing says): «Esc 2, 3º B» → 2 (staircase), 3 (floor), B. Letters and
+ * figures run together are told apart («3B», «ESC2»); the words that only name a part are not tokens
+ * themselves, and two in a row — a form's label and the word typed in its field, «bloque: PORTAL 2» —
+ * both speak for the token that follows.
  */
 function tokensOf(text) {
     const marked = String(text ?? '').replace(/(\d{1,3})\s*[º°]/g, ' $1_F ').replace(/(\d{1,3})\s*ª/g, ' $1_O ');
     // «Sótano 2» is the second basement — floor -2 — not the basement's door 2
     const folded = marked.normalize('NFKD').replace(/\p{M}+/gu, '').toUpperCase().replace(/\bSOTANO\s*(\d{1,2})\b/g, ' $1_B ');
     const tokens = [];
-    let part = null;
+    let parts = null;
     for (const chunk of folded.split(/[^A-Z0-9_]+/).filter(Boolean)) {
         for (const piece of /^\d+_[FOB]$/.test(chunk) ? [chunk] : (chunk.match(/\d+|[A-Z]+/g) || [])) {
-            if (PART_WORDS[piece]) { part = PART_WORDS[piece]; continue; }
+            const named = partsOf(piece);
+            if (named) { parts = new Set([...(parts || []), ...named]); continue; }
             const marked = /^(\d+)_([FOB])$/.exec(piece);
-            if (marked?.[2] === 'B') { tokens.push({ text: String(-Number(marked[1])), part: 'floor' }); part = null; continue; }
-            tokens.push({ text: marked ? marked[1] : piece, part: part || (marked?.[2] === 'F' ? 'floor' : null) });
-            part = null;
+            if (marked?.[2] === 'B') { tokens.push({ text: String(-Number(marked[1])), parts: new Set(['floor']) }); parts = null; continue; }
+            tokens.push({ text: marked ? marked[1] : piece, parts: parts || (marked?.[2] === 'F' ? new Set(['floor']) : null) });
+            parts = null;
         }
     }
     return tokens;
+}
+
+/**
+ * How a token said to be one of `said` reads as a unit's `part`: 1 under its own name, or with nothing
+ * said; `OTHER_NAME` as the building's division under another name — only for a unit that has NO part by
+ * the names said, so «escalera 2» never reads as the block of a unit that has a staircase; 0 otherwise.
+ * A house and a staircase are one field of the cadastre (infonite.cadastre.unit_parts, `held_value`): 1.
+ */
+function reads(said, part, have) {
+    if (!said || said.has(part)) return 1;
+    if (!OUTER.has(part)) return 0;
+    const outer = [...said].filter(name => OUTER.has(name));
+    if (!outer.length || outer.some(name => name in have)) return 0;
+    return part === 'house' && said.has('staircase') ? 1 : OTHER_NAME;
 }
 
 /** How well a token reads as a unit's value of one part: 1 the same, 0.8 a door letter and its side, 0 not at all. */
@@ -255,11 +297,10 @@ function fitOf(tokens, unit) {
     let best = 0;
     const walk = (i, used, weight, last, ordered) => {
         if (i === tokens.length) { best = Math.max(best, weight * (ordered ? 1 : 0.5)); return; }
-        const { text, part: said } = tokens[i];
+        const { text, parts: said } = tokens[i];
         for (const part of PART_ORDER) {
             if (used.has(part) || !(part in have)) continue;
-            if (said && said !== part && !(said === 'staircase' && part === 'house')) continue;
-            const a = agreement(part, text, have[part]);
+            const a = reads(said, part, have) * agreement(part, text, have[part]);
             if (!a) continue;
             used.add(part);
             walk(i + 1, used, weight * a, PART_ORDER.indexOf(part), ordered && PART_ORDER.indexOf(part) > last);
@@ -287,7 +328,7 @@ function homeAmong(rows, text, complete) {
 }
 
 /** Whether what follows a number on the street line reads as a unit: some word, letter or «º» in it, never only figures. */
-const unitLike = (text) => !/^[A-Za-z](\s|$)/.test(text) && tokensOf(text).some(t => t.part || /[A-Z]/.test(t.text)) && tokensOf(text).length <= 4;
+const unitLike = (text) => !/^[A-Za-z](\s|$)/.test(text) && tokensOf(text).some(t => t.parts || /[A-Z]/.test(t.text)) && tokensOf(text).length <= 4;
 
 function readOf(address) {
     if (!isRecord(address)) return { why: 'no address' };
