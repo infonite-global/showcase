@@ -12,6 +12,11 @@
  * THE DRAWING RULE (maintainer, 2026-12-09): nothing is drawn that the data does not carry. A building with a
  * layout is drawn unit by unit, floor by floor, as the cadastre drew them; one without is drawn by its outside
  * only. Heights are floors × FLOOR metres — the drawing's assumption, not the cadastre's, and said on screen.
+ *
+ * A FLOOR MAY BE MARKED (`show({ building, surroundings, floor: { level, text } })`, 2026-12-11) on a building
+ * drawn by its outside only: the whole floor a property is on, as a band in the page's accent around the parts
+ * that reach it — never the property itself, whose place on that floor the data does not carry. A building
+ * with a layout draws its units, and a floor no part reaches is not drawn: `show` answers whether it was.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -59,6 +64,17 @@ function polygonsOf(geometry) {
     if (geometry.type === 'Polygon') return [geometry];
     if (geometry.type === 'MultiPolygon') return geometry.coordinates.map(coordinates => ({ type: 'Polygon', coordinates }));
     return [];
+}
+
+/** Whether a part of the building's outside has a floor at `level`: 0 the ground, -1 the first basement. */
+export const reaches = (part, level) => Number.isInteger(level)
+    && (level >= 0 ? level < Math.max(1, part?.floors_above_ground || 1) : -level <= (part?.floors_below_ground || 0));
+
+/** The page's accent, as the application's theme has it now: the showcase's palette follows it (js/use-colours.js). */
+function accent() {
+    const colour = new THREE.Color(0x00a76f);
+    try { colour.set(getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#00a76f'); } catch (_) { /* the house green */ }
+    return colour;
 }
 
 /** A prism of a footprint from `base` to `base + height` metres, y up, north into the screen. */
@@ -136,6 +152,24 @@ export function mount(element, { autoRotate = true, room = 1.45 } = {}) {
             const g = mergeGeometries(under);
             group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.18, depthWrite: false })));
         }
+        // a floor marked on a building drawn by its outside: a band around the parts that reach it. Only the walls
+        // of the band are drawn (an extrusion's second group; its caps would paint the roof of a top floor), and
+        // they win the depth of the shell's own walls, which they lie on.
+        let marked = false;
+        const floor = landmark.floor;
+        if (floor && !layout.length) {
+            const primary = accent();
+            const band = new THREE.LineBasicMaterial({ color: primary.clone().multiplyScalar(0.62) });
+            parts.filter(p => reaches(p, floor.level)).flatMap(p => prism(p.footprint, local, floor.level * FLOOR, FLOOR)).forEach(g => {
+                const walls = g.groups.find(group => group.materialIndex === 1);
+                if (walls) g.setDrawRange(walls.start, walls.count);
+                const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: primary, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+                mesh.userData = { text: floor.text || '' };
+                group.add(mesh, new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), band));
+                if (floor.text) picks.push(mesh);
+                marked = true;
+            });
+        }
         // the layout: each unit on its floor, as the cadastre drew it
         layout.forEach(floor => floor.units.forEach(unit => {
             const [label, colour] = useOf(unit.use);
@@ -172,6 +206,7 @@ export function mount(element, { autoRotate = true, room = 1.45 } = {}) {
         sun.position.set(centre.x - span, centre.y + span * 1.6, centre.z + span * 0.6);
         sun.target.position.copy(centre);
         const s = sun.shadow.camera; s.left = s.bottom = -span * 1.5; s.right = s.top = span * 1.5; s.far = span * 6; s.updateProjectionMatrix();
+        return { marked };
     }
 
     function move(event) {

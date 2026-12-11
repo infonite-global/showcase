@@ -63,7 +63,8 @@
  * with js/landmarks.js (`mount`/`show`): with a `layout`, unit by unit on its floor, coloured by use
  * (js/use-colours.js); without one, the building's outside only. Heights are floors × FLOOR (3 m) — the
  * drawing's assumption, not the cadastre's, and the screen says so. Colours are the showcase's: the API
- * sends none.
+ * sends none. A home found in a building drawn by its outside lights the WHOLE floor it is on (`floorOf`,
+ * 2026-12-11) — never a unit: where the home sits on that floor is not in the answer, and the screen says so.
  *
  * THE SWITCH: `ENABLED` below, for good; `?home-hero=off` in the page's address, for one visit.
  *
@@ -78,7 +79,7 @@
  *
  * Styles: css/home-hero.css (class prefix `hh-`).
  */
-import { mount, FLOOR } from './landmarks.js?v=9';
+import { mount, reaches, FLOOR } from './landmarks.js?v=10';
 import { useOf, useKey, cssOf, USE_ORDER } from './use-colours.js';
 
 /** The experiment's switch. `false` and it does nothing at all: no hero, no button, no call. */
@@ -458,7 +459,27 @@ function placeOf(outcome) {
 const hasLayout = (outcome) => listOf(outcome.building.layout?.floors).some(f => listOf(f.units).length);
 const modeOf = (outcome) => (hasLayout(outcome) ? 'Its units, as the cadastre draws them' : 'Its outside only');
 const HEIGHTS = `Heights are floors × ${FLOOR} m — the drawing's assumption, not the cadastre's.`;
-const noteOf = (outcome) => `${hasLayout(outcome) ? 'Each unit is drawn on its floor, in the colour of its use.' : 'The cadastre gives this building\'s outside, not its units: none is drawn.'} ${HEIGHTS}`;
+/**
+ * The floor to light for a home found in a building drawn by its outside only — `{ level, text }`, or null.
+ * The level is the API's: the building answer's floor of that name, or its own unit for that reference; a
+ * counted floor is its own level. Null when the home's address names no floor, when the building has a
+ * layout (its units are drawn), or when the cartography's outside has no such floor — the register and the
+ * cartography can disagree, and a floor the drawing does not have is not lit.
+ */
+function floorOf(outcome) {
+    const home = homeOf(outcome);
+    const said = listOf(home?.address?.unit).find(part => part?.part === 'floor');
+    if (!said || hasLayout(outcome)) return null;
+    const answer = outcome.building;
+    const own = listOf(answer.units).find(unit => unit?.cadastral_reference && unit.cadastral_reference === home.cadastral_reference);
+    const named = listOf(answer.floors).find(floor => String(floor?.floor) === String(said.value));
+    const level = [named?.level, own?.level, /^-?\d+$/.test(String(said.value)) ? Number(said.value) : null].find(Number.isInteger);
+    if (!Number.isInteger(level) || !listOf(answer.shape?.parts).some(part => reaches(part, level))) return null;
+    const label = named?.label || said.label || '';
+    return { level, text: `Your home's floor${label ? ` · ${label}` : ''}` };
+}
+const LIT = 'The floor your home is on is lit whole: where on it the home sits, the cadastre does not say.';
+const noteOf = (outcome) => `${hasLayout(outcome) ? 'Each unit is drawn on its floor, in the colour of its use.' : `The cadastre gives this building's outside, not its units: none is drawn.${floorOf(outcome) ? ` ${LIT}` : ''}`} ${HEIGHTS}`;
 const attributionOf = (outcome) => [...new Set(listOf(outcome.building.sources).map(s => s?.attribution).filter(Boolean))].join(' · ');
 /** The most floors above ground any part of the drawn shape has — the CARTOGRAPHY's count, what the drawing stacks. */
 const floorsOf = (outcome) => Math.max(0, ...listOf(outcome.building.shape?.parts).map(p => Number(p.floors_above_ground) || 0));
@@ -510,7 +531,7 @@ function factsOf(outcome) {
     };
 }
 const buildingLine = (f) => [f.year, f.floors, f.homes, f.lift].filter(Boolean).join(' · ');
-const landmark = (outcome) => ({ building: outcome.building, surroundings: null });
+const landmark = (outcome) => ({ building: outcome.building, surroundings: null, floor: floorOf(outcome) });
 
 /**
  * The buildings around a sure building, asked when the whole window opens and kept on the outcome — which
@@ -595,7 +616,7 @@ function drawHero(outcome, key, landing) {
             <span class="hh-address"><i class="fa-solid fa-house" aria-hidden="true"></i><b>${esc(title)}</b>${unit ? `<em class="hh-unit">${esc(unit)}</em>` : ''}${where ? `<span>${esc(where)}</span>` : ''}</span>
         </div>
         ${heroFacts(outcome)}
-        <p class="hh-note"><span class="hh-mode">${esc(modeOf(outcome))}</span> ${esc(HEIGHTS)}${attributionOf(outcome) ? ` <span class="hh-source">${esc(attributionOf(outcome))}</span>` : ''}</p>`;
+        <p class="hh-note"><span class="hh-mode">${esc(modeOf(outcome))}</span> ${floorOf(outcome) ? 'Your home\'s floor is lit. ' : ''}${esc(HEIGHTS)}${attributionOf(outcome) ? ` <span class="hh-source">${esc(attributionOf(outcome))}</span>` : ''}</p>`;
     const stage = document.createElement('div');
     stage.className = 'hh-stage';
     stage.setAttribute('aria-hidden', 'true');
@@ -731,7 +752,7 @@ function explore(outcome) {
         surroundingsOf(outcome).catch(() => null).then(around => {
             waiting.remove();
             if (open?.view !== view) return;
-            view.show({ building: outcome.building, surroundings: around });
+            view.show({ building: outcome.building, surroundings: around, floor: floorOf(outcome) });
             if (listOf(around?.buildings).length) element.querySelector('.hh-view-note')?.insertAdjacentText('afterbegin', `The ${around.buildings.length} buildings around it are drawn by their outside, faint. `);
         });
     }
