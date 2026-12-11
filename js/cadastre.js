@@ -112,7 +112,13 @@
     };
 
     /** Where a unit is in its building, outermost first (infonite.cadastre.UnitPart): the page's own name for each part. */
-    const UNIT_PARTS = { block: 'Block', entrance: 'Entrance', staircase: 'Staircase', floor: 'Floor', door: 'Door' };
+    const UNIT_PARTS = { block: 'Block', entrance: 'Entrance', staircase: 'Staircase', house: 'House', floor: 'Floor', door: 'Door' };
+    /**
+     * One field of the cadastre under two names (infonite.cadastre.unit_parts.held_value): a row of
+     * houses it records as one building numbers them in its staircase field, so the receipt prints a
+     * house as «Es: 10» — a staircase sent finds the house, and a house sent finds a staircase.
+     */
+    const ONE_FIELD = { staircase: 'house', house: 'staircase' };
     /** The parts outermost first: the order a person says them in, and the order an answer's `choices` come in. */
     const PART_ORDER = Object.keys(UNIT_PARTS);
     /** What a person writes for a part and the service reads all the same — said when what is typed is on no list. */
@@ -235,6 +241,7 @@
         { line: 'calle adibide 7, ático, San Sebastián', hint: 'the Spanish names, a floor in words', gets: 'unit', fields: { region_code: '20', municipality_name: 'San Sebastián', street_name: 'calle adibide', number: '7', floor: 'ático' } },
         { line: 'adivide 7, san sebastain', hint: 'two names misspelt: found, and less sure', gets: 'building', fields: { region_code: '20', municipality_name: 'san sebastain', street_name: 'adivide', number: '7' } },
         { line: 'Adibide Kalea 7, staircase 2', hint: 'a staircase alone leaves two flats', gets: 'unit', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', staircase: '2' } },
+        { line: 'Adibide Kalea 4, Es: 2', hint: 'a row of houses kept as one building: the receipt’s staircase is the house', gets: 'unit', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '4', staircase: '2' } },
         { edge: true, line: 'Adibide Kalea 7, floor 9', hint: 'a floor the building does not have: the building comes back, to choose from', gets: 'building', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '7', floor: '9' } },
         { edge: true, line: 'Adibide Kalea 5, Donostia', hint: 'a number the street does not have: the nearest ones on the same side come back, at a low probability', gets: 'number-nearby', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Adibide Kalea', number: '5' } },
         { edge: true, line: 'Calle de la Demostración 1, Donostia', hint: 'an address the sandbox does not have: an empty list, not an error', gets: 'none', fields: { region_code: '20', municipality_name: 'Donostia', street_name: 'Calle de la Demostración', number: '1' } },
@@ -685,7 +692,7 @@
         const rows = rowsOf(list);
         if (!rows.length) return false;
         if (list.source === 'units' || list.entry?.data?.match === 'unit') return true;
-        const shared = sharedBy(rows, part);
+        const shared = sharedBy(rows, part) || (ONE_FIELD[part] && sharedBy(rows, ONE_FIELD[part]));
         return !!shared && ([shared.value, shared.label].some(text => R.fold(text) === R.fold(sent)) || readAs(part, sent) === readAs(part, shared.value));
     }
 
@@ -741,7 +748,8 @@
      * earlier answer gave that value, or the part and the text sent.
      */
     function said(list, part, sent) {
-        return sharedBy(rowsOf(list), part)?.label || choiceLabel(list.entry?.language, part, sent) || `${UNIT_PARTS[part] || part} ${sent}`;
+        const rows = rowsOf(list);
+        return (sharedBy(rows, part) || (ONE_FIELD[part] && sharedBy(rows, ONE_FIELD[part])))?.label || choiceLabel(list.entry?.language, part, sent) || `${UNIT_PARTS[part] || part} ${sent}`;
     }
 
     /** The open question's values, as the step lists are: what is typed leaves the ones it could mean. */
@@ -1168,7 +1176,7 @@
         const other = (to, label) => `<button type="button" class="cad-inline-link" data-examples-set="${to}">${label}</button>`;
         const asked = knownEnvironment() ? '' : '<b>Is your application sandbox or production?</b> The API answers each as it is, and never says which. ';
         const text = !real
-            ? `${asked}<b>Sandbox data.</b> A sandbox application is answered from one invented building — <b>${esc(SANDBOX.label)}</b>, with eight properties: six homes on two staircases, a shop and a garage. Nobody lives there: <em>adibide</em> is Basque for “example”. A production application gets the same answers from the real cadastres.`
+            ? `${asked}<b>Sandbox data.</b> A sandbox application is answered from an invented street: <b>${esc(SANDBOX.label)}</b>, with eight properties — six homes on two staircases, a shop and a garage —; number 9 next door, a plain block; and across the street number 4, a row of four houses its cadastre keeps as one building. Nobody lives there: <em>adibide</em> is Basque for “example”. A production application gets the same answers from the real cadastres.`
             : rows && !live.length
                 ? `${asked}<b>No cadastre is live here yet.</b> A production application is told so on every search, and your form lets the person type the data. To see every answer today, use a sandbox application.`
                 : `${asked}<b>Real data.</b> A production application is answered from the official cadastres that are live today. The examples on this page are public buildings — never a home.`;
@@ -1327,7 +1335,7 @@
     // 3 — the address as written
 
     /** The fields of the address form that sit under «More fields»: the other ways the API takes a part. */
-    const MORE_FIELDS = ['municipality_code', 'street_type', 'street_id', 'block', 'entrance', 'staircase', 'limit'];
+    const MORE_FIELDS = ['municipality_code', 'street_type', 'street_id', 'block', 'entrance', 'staircase', 'house', 'limit'];
 
     /**
      * The form as the request's `address`: every part that is filled, as a record holds them — the
@@ -1962,7 +1970,7 @@
                 ? `<b>“${esc(text)}”</b> is the kind of street, and a kind alone finds nothing. Go on with a word of its name.`
                 : `Nothing resembles that. If it is the start of <b>${esc(kind.kind)}</b>, leave the kind of street out: a word of the name is what finds it.`)
             : sandboxOnly
-                ? `Nothing here for a sandbox application: it only finds its one invented building, ${esc(SANDBOX.label)}. A production application is answered from the real cadastres.`
+                ? `Nothing here for a sandbox application: it only finds its invented street, Adibide Kalea in Donostia (numbers 4, 7 and 9). A production application is answered from the real cadastres.`
                 : key === 'postal' ? 'No town has this postal code.'
                     : whole ? (text && listOf(entry.data?.options).length ? 'None of the names listed starts with that. Press Enter to ask the service: it also reads their other official names.' : 'The cadastre records nothing here.')
                         : state.stepsMatch !== 'starts_with' && MIN_LETTERS[key] ? 'Nothing resembles that.' : 'Nothing starts with that.'}</p>${MIN_LETTERS[key] && !whole && (kind || !sandboxOnly) ? allLink(key) : ''}` : '';
@@ -2290,7 +2298,7 @@
                 ? 'The street and number matched; the floor, door or staircase sent fits none of its properties exactly: this is the closest.'
                 : 'The street and number matched; the floor, door or staircase sent fits none of its properties exactly: here are the closest, the most probable first. The questions below narrow them.' }
             : data.match === 'building' && single ? { ...MATCHES.building, tone: 'is-ok', title: 'Found the building — it holds one property', text: 'The street and number matched, and the cadastre records one property there.' }
-            : data.match === 'none' && !isProduction() ? { ...MATCHES.none, text: `A sandbox application only finds its one invented building — ${SANDBOX.label}. An empty answer is an answer, not an error: your form lets the person type the data.` }
+            : data.match === 'none' && !isProduction() ? { ...MATCHES.none, text: `A sandbox application only finds its invented street — Adibide Kalea in Donostia, numbers 4, 7 and 9. An empty answer is an answer, not an error: your form lets the person type the data.` }
             : MATCHES[data.match] || { tone: 'is-quiet', icon: 'fa-solid fa-circle-question', title: data.match, text: '' };
         const head = match ? `<div class="cad-match ${match.tone}">
                 ${icon(match.icon)}
