@@ -109,7 +109,7 @@ function hostOf(cfg) {
     try {
         const widgets = new URL(cfg.widgetUrl);
         if (LOCAL_HOST.test(widgets.hostname)) return `https://${widgets.hostname}:${LOCAL_PORT}`;
-        if (/widgets/i.test(widgets.hostname)) return `${widgets.protocol}//${widgets.hostname.replace(/widgets/i, 'cadastral')}`;
+        if (/widgets/i.test(widgets.hostname)) return `${widgets.protocol}//${widgets.hostname.replace(/widgets/i, 'cadastre')}`;
     } catch (_) { /* no widgets URL to read it from */ }
     return '';
 }
@@ -147,6 +147,8 @@ async function call(app, method, path, body = null) {
         try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
         return { ok: response.ok, status: response.status, data };
     } catch (error) {
+        // on screen the experiment only disappears; why it did is said here, with the host that did not answer
+        console.warn(`[home-hero] no answer from ${app.base}: ${error?.message || 'the request did not complete'}`);
         return { ok: false, status: 0, data: null };
     }
 }

@@ -23,7 +23,8 @@
  *   NOWHERE else — a request shown on screen carries `<YOUR_APP_SECRET>`, always.
  * - the Cadastre API's host for that environment: fixed for production, as the widgets' is;
  *   otherwise suggested from the widgets host (the same local machine on the cadastral service's
- *   port, or `widgets` swapped for `cadastral` in the name) and changeable here. A host typed here
+ *   port, or `widgets` swapped for `cadastre` in the name: the API is published as `cadastre`, the
+ *   name of what it serves, never as `cadastral`, the name of the service) and changeable here. A host typed here
  *   is kept like a flow's setting (`cadastre`), goes when the environment is deleted, and travels
  *   in its setup link.
  *
@@ -443,7 +444,7 @@
         try {
             const widgets = new URL(cfg.widgetUrl);
             if (LOCAL_HOST.test(widgets.hostname)) return { url: `https://${widgets.hostname}:${LOCAL_PORT}`, source: 'suggested', why: 'the widgets service is on this machine, so the cadastral service is taken to be beside it' };
-            if (/widgets/i.test(widgets.hostname)) return { url: `${widgets.protocol}//${widgets.hostname.replace(/widgets/i, 'cadastral')}`, source: 'suggested', why: `read from the widgets host (${widgets.hostname})` };
+            if (/widgets/i.test(widgets.hostname)) return { url: `${widgets.protocol}//${widgets.hostname.replace(/widgets/i, 'cadastre')}`, source: 'suggested', why: `read from the widgets host (${widgets.hostname})` };
         } catch (e) { /* no widgets URL to read it from */ }
         return { url: '', source: 'none' };
     }
@@ -524,7 +525,38 @@
         entry.pending = false;
         entry.ok = entry.status >= 200 && entry.status < 300;
         renderLog();
+        noteReach(entry);
         return entry;
+    }
+
+    /**
+     * Whether the service can be reached is read off EVERY call, not only the coverage's: a call the
+     * browser could not deliver says so at once, on the whole page, and the next one that is answered
+     * takes it back. A page that looks alive while nothing reaches the API reads as a broken service
+     * (Ádler, 2026-12-11).
+     */
+    function noteReach(entry) {
+        const was = state.reach.status;
+        if (entry.network) state.reach = { status: 'down', entry };
+        else if (was === 'down') state.reach = { status: entry.status === 401 || entry.status === 403 ? 'refused' : 'ok', entry };
+        else return;
+        if (state.reach.status !== was) renderConnection();
+    }
+
+    /**
+     * A call that was not answered well, in plain words, for whoever says it outside this file
+     * (js/cadastre-quick.js): `unsent` (nothing to send it with), `unreachable` (the browser could
+     * not deliver it: the host and the browser's reason) or `refused` (the service's status, its
+     * code and what the code means).
+     */
+    function explain(entry) {
+        if (!entry || entry.ok || entry.pending) return null;
+        if (entry.network) return { kind: state.base.url && hasApplication() ? 'unreachable' : 'unsent', host: state.base.url, reason: entry.network };
+        const detail = entry.data && typeof entry.data === 'object' ? entry.data.detail : entry.data;
+        const code = typeof detail === 'string' ? detail : Array.isArray(detail) ? 'invalid_request' : '';
+        const [head, subject] = code.split('@');
+        const text = Array.isArray(detail) ? 'The request was not valid.' : REFUSALS[head] ? REFUSALS[head](subject) : 'The service refused the request.';
+        return { kind: 'refused', status: entry.status, code, text };
     }
 
     const isRouteMissing = (entry) => entry.status === 404 && entry.data && entry.data.detail === 'Not Found';
@@ -1026,12 +1058,21 @@
         const [tone, word] = !state.base.url ? ['is-bad', 'No service URL']
             : state.reach.status === 'ok' ? ['is-ok', 'Answering']
             : state.reach.status === 'refused' ? ['is-warn', 'Secret refused']
-            : state.reach.status === 'down' ? ['is-bad', 'Not answering']
+            : state.reach.status === 'down' ? ['is-bad', 'Cannot connect']
             : ['is-idle', 'Asking…'];
         chip.hidden = false;
         chip.className = `cad-status-chip ${tone}`;
-        chip.title = `${appName(config())} — see the connection`;
+        chip.title = state.reach.status === 'down' ? `${appName(config())} — no answer from ${state.base.url}: see the connection` : `${appName(config())} — see the connection`;
         chip.innerHTML = `<i></i><span>${kind}</span><b>${word}</b>`;
+    }
+
+    /** What the page knows about the connection changed: said once, for the hero's field (js/cadastre-quick.js). */
+    let reachTold = '';
+    function tellReach() {
+        const now = JSON.stringify([hasApplication(), state.base?.url || '', state.reach.status, !!state.coverage?.ok]);
+        if (now === reachTold) return;
+        reachTold = now;
+        document.dispatchEvent(new CustomEvent('cadastre:reach', { detail: { status: state.reach.status } }));
     }
 
     /**
@@ -1043,6 +1084,7 @@
      */
     function renderLead() {
         renderStatusChip();
+        tellReach();
         const box = $('#cad-lead');
         if (!hasApplication()) {
             box.innerHTML = `<div class="cad-card cad-empty-env">
@@ -1054,9 +1096,15 @@
         }
         renderExamples();
         if (!state.base.url || state.reach.status === 'down' || state.reach.status === 'refused') {
-            box.innerHTML = `<div class="cad-lead-line is-alert">${icon('fa-solid fa-plug-circle-xmark')}<div>
-                <p><b>The Cadastre API is not answering.</b> Nothing below can be tried until it does.</p>
-                <div class="cad-lead-links"><a class="cad-link-btn is-alert" href="#cad-connection">Check the connection ${icon('fa-solid fa-arrow-down')}</a></div>
+            const why = explain(state.reach.entry);
+            const [head, text] = !state.base.url
+                ? ['No Cadastre API is known for this environment.', 'Type its URL in the connection: nothing on this page can be looked up without one.']
+                : state.reach.status === 'down'
+                    ? ['This page cannot connect to the Cadastre API.', `The browser could not reach <code>${esc(state.base.url)}</code>${why?.reason ? ` (${esc(why.reason)})` : ''}. Nothing on this page can be looked up until it answers: this is the connection, not the cadastre's data.`]
+                    : ['The Cadastre API refused this application.', `${esc(why?.text || 'The service refused the request.')}${why?.status ? ` <code>${esc(`${why.status}${why.code ? ` · ${why.code}` : ''}`)}</code>` : ''} Nothing on this page can be looked up until it accepts it.`];
+            box.innerHTML = `<div class="cad-lead-line is-alert" role="alert">${icon('fa-solid fa-plug-circle-xmark')}<div>
+                <p><b>${head}</b> ${text}</p>
+                <div class="cad-lead-links">${state.base.url ? `<button type="button" class="cad-link-btn is-alert" data-recheck>${icon('fa-solid fa-rotate-right')} Check again</button>` : ''}<a class="cad-link-btn is-alert" href="#cad-connection">Check the connection ${icon('fa-solid fa-arrow-down')}</a></div>
             </div></div>`;
             return;
         }
@@ -1113,7 +1161,7 @@
                 <div class="cad-connection-host">
                     <span class="cad-eyebrow">${icon('fa-solid fa-server')} Cadastre API</span>
                     <form class="cad-host-form" id="cad-host-form">
-                        <input name="host" value="${esc(host.url)}" placeholder="https://cadastral.example" ${fixed ? 'readonly' : ''} spellcheck="false" autocomplete="off" aria-label="The Cadastre API's base URL">
+                        <input name="host" value="${esc(host.url)}" placeholder="https://cadastre.example" ${fixed ? 'readonly' : ''} spellcheck="false" autocomplete="off" aria-label="The Cadastre API's base URL">
                         ${fixed ? `<span class="cad-host-lock" title="Fixed for production">${icon('fa-solid fa-lock')}</span>` : '<button type="submit" class="cad-btn is-small">Use</button>'}
                         ${!fixed && host.source === 'kept' ? `<button type="button" class="cad-btn is-small is-quiet" data-host-reset title="Back to ${esc(host.suggested?.url || 'the suggestion')}">Reset</button>` : ''}
                     </form>
@@ -2969,5 +3017,5 @@
         }, 1500);
     });
 
-    window.InfoniteCadastre = { state, search, call, walk, setMode, get answer() { return announced; } };
+    window.InfoniteCadastre = { state, search, call, walk, setMode, explain, recheck: loadCoverage, get answer() { return announced; } };
 })();

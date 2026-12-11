@@ -23,6 +23,13 @@
  * follow. A province is read off this file's own table and the map: no call. Every call goes through the
  * page's own caller (`InfoniteCadastre.call`), so it is in the page's log and its count.
  *
+ * What stops the field is said ON the field (`stopOf`, Ádler 2026-12-11): the API out of reach, a refusal, a
+ * province no cadastre answers for today. A notice under it — red for the connection or a refusal, amber for
+ * data that is not loaded — says what happened, where and why, with the way out as a button; the field takes
+ * its colour and the title says it too. It shows before anything is typed when the page already knows the API
+ * cannot be reached (`cadastre:reach`, js/cadastre.js): a field that fails without a sign reads as a broken
+ * service.
+ *
  * Examples: the sandbox's invented building for a sandbox application; for a production one, only public
  * buildings the page already uses (the Palacio de Navarra, the Guggenheim, Vitoria's City Hall) — never a
  * home.
@@ -416,7 +423,8 @@
             if (text.length >= 2 && PROVINCES[code]) Q.preview = code;
             if (text.length < 5 || text.length > 5 || !PROVINCES[code]) return [];
             const name = PROVINCES[code][0];
-            return [{ key: `pc:${text}`, label: text, sub: `postal code in ${name}`, accept: () => settle({ label: text, patch: { postal: text, region: { code, name } } }) }];
+            const off = answersIn(code) === false ? (isProduction() ? ' — not loaded yet' : ' — nothing here in the sandbox') : '';
+            return [{ key: `pc:${text}`, label: text, sub: `postal code in ${name}${off}`, accept: () => settle({ label: text, patch: { postal: text, region: { code, name } } }) }];
         }
         const found = [];
         Object.entries(CAPITALS).forEach(([code, city]) => {
@@ -652,12 +660,14 @@
 
     // ---------------------------------------------------------------- drawing it
 
-    let slot, stage, input, field, chipsBox, list, say, title, result, live, mapBox, frame, svg, mapFoot, card, deeper;
+    let slot, stage, input, field, chipsBox, list, say, title, result, live, mapBox, frame, svg, mapFoot, card, deeper, stopBox;
     /** Before the first click the hero names what it is; from the first click on, the words guide each step. */
     const TITLE_IDLE = 'The <b>ideal</b> address search.';
     let sayIdle = '';
 
     function headline(c) {
+        const stop = stopOf();
+        if (stop?.head) return stop.head;
         const q = Q.stage === 'unit' && Q.base ? unitQuestion(c, Q.base) : null;
         return {
             where: 'Where is it?',
@@ -689,12 +699,9 @@
             }
             return 'Start with the postal code: five digits give the province and narrow the streets. A town’s or a province’s name works too.';
         }
-        if (Q.off) {
-            return isProduction()
-                ? `<b>${esc(Q.off.name)}</b> is not loaded yet: its cadastre is planned, not live. Backspace to try another place.`
-                : `Nothing in <b>${esc(Q.off.name)}</b> for a sandbox application: its one building is in Gipuzkoa. Backspace and try ${SANDBOX.postal}.`;
-        }
-        if (Q.problem) return `The cadastre did not answer this step${Q.problem.status ? ` (${esc(Q.problem.status)})` : ''}. Enter asks again; Backspace goes back.`;
+        // what stops the step is said in the notice under the field: here, only the keys that get out of it
+        const stop = stopOf();
+        if (stop?.say) return stop.say;
         if (Q.loading) return 'Asking the cadastre…';
         const data = Q.base?.data || {};
         const total = data.total ?? listOf(data.options).length;
@@ -721,11 +728,105 @@
         if (Q.stage === 'done') {
             const d = Q.done;
             if (!d || d.pending) return `Reading ${esc(d?.row?.cadastral_reference || '')}…`;
-            if (!d.entry.ok) return `The property could not be read${d.entry.status ? ` (${esc(d.entry.status)})` : ''}. Backspace goes back.`;
+            if (!d.entry.ok) return 'Backspace goes back.';
             return `What your form needs, from one read of the cadastre — ${calls} call${calls === 1 ? '' : 's'}, one per step${d.drawn ? ', two more to draw it' : ''}.`;
         }
         return '';
     }
+
+    /**
+     * What stops the field now, or null: the API out of reach (this step's call, or the page's own check before
+     * anything is typed), a refusal, a province no cadastre answers for today. `head` and `say` replace the
+     * step's question and its sentence when the step itself is stopped; `tone` colours the field and the
+     * notice; `actions` are the ways out, each a button (`do`) or a link (`href`).
+     */
+    const RETRY = 'Enter asks again; Backspace goes back.';
+    const BACK = 'Backspace goes back.';
+    function stopOf() {
+        const cfg = config();
+        if (!cfg || cfg.isMock || !cfg.secret) return null; // no application: the page says so, under the hero
+        const p = page();
+        const host = p.base?.url || '';
+        const connection = { href: '#cad-connection', icon: 'fa-solid fa-plug', label: 'See the connection' };
+        const goBack = { do: 'back', icon: 'fa-solid fa-arrow-left', label: 'Go back' };
+        const again = { do: 'again', icon: 'fa-solid fa-rotate-right', label: 'Try again' };
+        if (!host) {
+            return { tone: 'is-bad', icon: 'fa-solid fa-plug-circle-xmark', title: 'No Cadastre API to ask',
+                text: 'This environment names no Cadastre API: the field cannot look anything up until its URL is typed in the connection.', actions: [connection] };
+        }
+        const reading = Q.stage === 'done' && Q.done && !Q.done.pending && Q.done.entry && !Q.done.entry.ok;
+        const failed = Q.problem || (reading ? Q.done.entry : null);
+        const why = failed ? api().explain?.(failed) : null;
+        const actions = [again, ...(Q.chips.length ? [goBack] : []), connection];
+        if (why ? why.kind !== 'refused' : p.reach?.status === 'down') {
+            const reason = why?.reason || p.reach?.entry?.network || '';
+            const stopped = failed || Q.off;
+            return { tone: 'is-bad', icon: 'fa-solid fa-plug-circle-xmark', head: stopped ? 'No connection.' : '', say: reading || (!failed && Q.off) ? BACK : failed ? RETRY : '', title: 'Cannot connect to the Cadastre API',
+                text: `The browser could not reach <code>${esc(host)}</code>${reason ? ` (${esc(reason)})` : ''}. ${failed ? 'This step was not answered' : 'The field cannot look anything up'}: it is the connection, not the cadastre’s data.`,
+                actions };
+        }
+        const code = (r) => (r?.status ? ` <code>${esc(`${r.status}${r.code ? ` · ${r.code}` : ''}`)}</code>` : '');
+        if (why) {
+            // a cadastre that is not loaded is no failure of the service: it says so, and the form lets the person type
+            const unloaded = failed.status === 503;
+            return { tone: unloaded ? 'is-warn' : 'is-bad', icon: unloaded ? 'fa-solid fa-hourglass-half' : 'fa-solid fa-circle-exclamation',
+                head: unloaded ? 'Not loaded yet.' : 'The API said no.', say: reading ? BACK : RETRY,
+                title: reading ? 'The property could not be read' : unloaded ? 'The cadastre for this place is not loaded' : 'The Cadastre API refused this step',
+                text: `${esc(why.text)}${code(why)}`, actions: [again, ...(Q.chips.length ? [goBack] : [])] };
+        }
+        if (p.reach?.status === 'refused') {
+            const refusal = api().explain?.(p.reach.entry);
+            return { tone: 'is-bad', icon: 'fa-solid fa-circle-exclamation', head: Q.off ? 'The API said no.' : '', say: Q.off ? BACK : '', title: 'The Cadastre API refused this application',
+                text: `${esc(refusal?.text || 'The service refused the request.')}${code(refusal)} The field cannot look anything up until it accepts it.`, actions: [again, connection] };
+        }
+        if (Q.off) {
+            const name = `<b>${esc(Q.off.name)}</b>`;
+            if (!isProduction()) {
+                return { tone: 'is-warn', icon: 'fa-solid fa-flask', head: 'Nothing here.', say: `Backspace goes back: the sandbox building is at ${SANDBOX.postal}.`, title: `Nothing in ${esc(Q.off.name)} for a sandbox application`,
+                    text: `A sandbox application is answered from one invented building, in Gipuzkoa: nothing can be looked up in ${name}.`,
+                    actions: [{ do: 'sandbox', icon: 'fa-solid fa-location-dot', label: `Try ${SANDBOX.postal}` }] };
+            }
+            const anyLive = listOf(coverageRows()).some(row => row.status === 'live');
+            return { tone: 'is-warn', icon: 'fa-solid fa-hourglass-half', head: 'Not loaded yet.', say: 'Backspace goes back: try another place.', title: `${esc(Q.off.name)} is not loaded yet`,
+                text: anyLive
+                    ? `Nothing can be looked up in ${name} today: the cadastre that keeps it is planned, not live. The map tints the provinces that answer.`
+                    : `Nothing can be looked up in ${name} today: no cadastre is loaded for a production application yet.`,
+                actions: [{ do: 'back', icon: 'fa-solid fa-arrow-left', label: 'Try another place' }] };
+        }
+        return null;
+    }
+    /** The notice under the field: drawn only when what it says changes, so a screen reader hears it once. */
+    function renderStop() {
+        const stop = stopOf();
+        const html = stop ? `<i class="${stop.icon}" aria-hidden="true"></i><div><b>${stop.title}</b><p>${stop.text}</p><div class="cadq-stop-actions">${
+            stop.actions.map(a => (a.href
+                ? `<a href="${a.href}" data-cadq-stop="link"><i class="${a.icon}" aria-hidden="true"></i> ${esc(a.label)}</a>`
+                : `<button type="button" data-cadq-stop="${a.do}"><i class="${a.icon}" aria-hidden="true"></i> ${esc(a.label)}</button>`)).join('')
+        }</div></div>` : '';
+        field.classList.toggle('is-bad', stop?.tone === 'is-bad');
+        field.classList.toggle('is-warn', stop?.tone === 'is-warn');
+        if (stopBox.dataset.shown !== html) {
+            stopBox.dataset.shown = html;
+            stopBox.className = `cadq-stop ${stop?.tone || ''}`;
+            stopBox.innerHTML = html;
+            stopBox.hidden = !stop;
+            if (stop && !calm) stopBox.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        }
+        // the hero grows by the notice's height: it is never cut by the strip below, whatever the screen
+        slot.style.setProperty('--cadq-stop-h', stop ? `${stopBox.offsetHeight + 8}px` : '0px');
+    }
+    /** A way out taken from the notice: ask again what failed, go back a step, or the sandbox's own postal code. */
+    function stopAction(action) {
+        if (action === 'back') back();
+        else if (action === 'sandbox') { restart(); setText(SANDBOX.postal); acceptFirst(); }
+        else if (action === 'again') {
+            if (Q.problem) enterStage({ keepText: true });
+            else if (Q.stage === 'done' && Q.done && !Q.done.pending && !Q.done.entry?.ok) enterStage();
+            else api().recheck?.();
+        }
+    }
+    // the page learnt whether the API answers, or the coverage came: the field says it, and the map follows
+    document.addEventListener('cadastre:reach', () => render());
 
     /** A cadastre writes in capitals; the line under the words reads them as a person writes them («Av Salvador Allende»). */
     const SMALL_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'en', 'a', 'al', 'd', 'l']);
@@ -806,6 +907,7 @@
             if (shown.offsetTop < list.scrollTop) list.scrollTop = shown.offsetTop;
             else if (shown.offsetTop + shown.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = shown.offsetTop + shown.offsetHeight - list.clientHeight;
         }
+        renderStop();
         fitList();
         field.classList.toggle('is-busy', Q.loading || !!Q.done?.pending);
         renderCard(c);
@@ -1175,6 +1277,7 @@
                     aria-describedby="cadq-keys cadq-say" aria-label="The address, one step at a time" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
                 <i class="fa-solid fa-circle-notch fa-spin cadq-spin" aria-hidden="true"></i>
             </div>
+            <div class="cadq-stop" role="alert" hidden></div>
             <ul id="cadq-list" class="cadq-list" role="listbox" aria-label="Suggestions" hidden></ul>
             <p id="cadq-keys" class="cadq-keys"><kbd>Enter</kbd> accepts <kbd>↑</kbd><kbd>↓</kbd> choose <kbd>⌫</kbd> back <kbd>Esc</kbd> leave</p>
             <div class="cadq-result" hidden></div>
@@ -1189,6 +1292,7 @@
         chipsBox = box.querySelector('.cadq-chips');
         input = box.querySelector('input');
         list = box.querySelector('.cadq-list');
+        stopBox = box.querySelector('.cadq-stop');
         result = box.querySelector('.cadq-result');
         card = box.querySelector('.cadq-card');
         deeper = box.querySelector('.cadq-deeper');
@@ -1241,6 +1345,17 @@
             acceptFirst();
         });
         const typeAgain = () => { input.focus({ preventScroll: true }); Q.focused = true; render(); };
+        // the notice's ways out: a button keeps the field's focus; its link scrolls to the connection, below
+        stopBox.addEventListener('mousedown', (event) => { if (event.target.closest('button')) event.preventDefault(); });
+        stopBox.addEventListener('click', (event) => {
+            const action = event.target.closest('[data-cadq-stop]');
+            if (!action) return;
+            if (action.dataset.cadqStop !== 'link') { stopAction(action.dataset.cadqStop); return; }
+            const target = document.getElementById(action.getAttribute('href').slice(1));
+            if (!target) return;
+            event.preventDefault();
+            target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+        });
         card.addEventListener('click', (event) => {
             const action = event.target.closest('[data-cadq-do]')?.dataset.cadqDo;
             if (action === '3d') window.InfoniteBuilding?.open(Q.done?.row?.cadastral_reference);
@@ -1281,7 +1396,7 @@
             const chip = event.target.closest('[data-cadq-back]');
             if (chip) backTo(Number(chip.dataset.cadqBack));
         });
-        addEventListener('resize', () => { if (Q.view === 'map') mapFollow(ctx()); fitList(); });
+        addEventListener('resize', () => { if (Q.view === 'map') mapFollow(ctx()); renderStop(); fitList(); });
         // another application, another host or environment: what was found was another's
         let known = signature();
         setInterval(() => {
