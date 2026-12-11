@@ -32,8 +32,13 @@
  * (infonite.cadastre.sandbox) — ADIBIDE KALEA 7, Donostia, nobody lives there — or real addresses
  * for a production application, answered from the cadastres that are live: PUBLIC buildings at
  * the building level only (`REAL_ADDRESS_EXAMPLES`), as an example never points at a real
- * person's home. The page needs only the Cadastre API: it asks no other service which environment
- * an application is in, and follows the one the showcase already knows until the person picks.
+ * person's home. The page needs only the Cadastre API: it follows the environment the showcase
+ * already knows for the application until the person picks. One question goes elsewhere, once per
+ * application: the widgets service says how far the application's `product:cadastre` reaches
+ * (`GET /api/app/capabilities` — no Cadastre call, no usage), so a production application that
+ * does not hold it is told at the top of the page BEFORE it asks anything, instead of by the first
+ * refusal (`lacksGrant`, Ádler 2026-12-11). A service that does not say gates nothing: then the
+ * first `403 insufficient_capabilities` says it, for the whole page.
  *
  * Every call is counted as usage of the application: a list is asked for when a step opens and
  * when typing pauses, never on each keystroke, and nothing is called «just to detect». A name's
@@ -69,6 +74,8 @@
     const SECRET = '<YOUR_APP_SECRET>';
     const DOCS = 'https://infonite.dev/cadastre';
     const CAPABILITIES_DOCS = 'https://infonite.dev/console/capabilities';
+    /** The capability a production application needs for every question but the coverage and the regions. */
+    const CAPABILITY = 'product:cadastre';
 
     /** The production host, fixed like the widgets service's (js/config.js, HOST_URLS). */
     const FIXED_HOSTS = { production: 'https://cadastre.infonite.io' };
@@ -407,6 +414,10 @@
         /** Whether the service lets a browser read `x-request-id`: learnt from the first answer. */
         exposesRequestId: null,
         reach: { status: 'idle', entry: null },
+        /** How far the application's `product:cadastre` reaches — `production`, or `sandbox` when it is not granted for production — or null while nobody has said. */
+        grant: null,
+        /** The Cadastre API itself refused this application for the capability: said whatever the showcase knows of its environment. */
+        grantRefused: false,
         coverage: null,
         log: [],
         /** What each way in has found, kept apart so switching tabs keeps each journey. */
@@ -536,11 +547,44 @@
      * (Ádler, 2026-12-11).
      */
     function noteReach(entry) {
+        // the API's own word on the capability: a refusal says the application lacks it, an answer to a gated question that it holds it
+        const refusedFor = entry.status === 403 && typeof entry.data?.detail === 'string' && entry.data.detail.startsWith('insufficient_capabilities@');
+        const gated = entry.kind !== 'coverage' && !/\/addresses\/regions(\?|$)/.test(entry.path);
+        if (refusedFor && !state.grantRefused) { state.grant = 'sandbox'; state.grantRefused = true; renderConnection(); }
+        else if (entry.ok && gated && lacksGrant()) { state.grant = 'production'; state.grantRefused = false; renderConnection(); }
         const was = state.reach.status;
         if (entry.network) state.reach = { status: 'down', entry };
-        else if (was === 'down') state.reach = { status: entry.status === 401 || entry.status === 403 ? 'refused' : 'ok', entry };
+        else if (was === 'down') state.reach = { status: entry.status === 401 || (entry.status === 403 && !refusedFor) ? 'refused' : 'ok', entry };
         else return;
         if (state.reach.status !== was) renderConnection();
+    }
+
+    /**
+     * Whether this application is known to lack the capability: a production one whose
+     * `product:cadastre` does not reach production, by the widgets service's word or by the
+     * Cadastre API's own refusal. Then every search and every read is refused, and the page says so
+     * at the top instead of leaving each form to find out.
+     */
+    const lacksGrant = () => hasApplication() && state.grant === 'sandbox' && (state.grantRefused || appEnvironment() === 'production');
+
+    let grantAsked = 0;
+    /** Asks the widgets service how far the application's capability reaches: one call, never to the Cadastre API. */
+    async function loadGrant() {
+        const ticket = ++grantAsked;
+        const cfg = config();
+        if (!hasApplication() || !cfg.widgetUrl) return;
+        try {
+            const response = await fetch(`${String(cfg.widgetUrl).replace(/\/+$/, '')}/api/app/capabilities`, { headers: { 'X-APP-SECRET': cfg.secret } });
+            if (!response.ok || ticket !== grantAsked) return;
+            const rows = await response.json();
+            const row = (Array.isArray(rows) ? rows : []).find(each => each && each.capability === CAPABILITY);
+            if (!row || ticket !== grantAsked) return; // a service that does not know the capability gates nothing
+            state.grant = row.environment === 'production' ? 'production' : 'sandbox';
+            if (state.grant === 'production') state.grantRefused = false;
+        } catch (e) {
+            return; // an answer that does not come gates nothing: the first refusal says it
+        }
+        renderConnection();
     }
 
     /**
@@ -1056,9 +1100,10 @@
         const env = appEnvironment();
         const kind = env === 'sandbox' ? 'Sandbox application' : env === 'production' ? 'Production application' : 'Application';
         const [tone, word] = !state.base.url ? ['is-bad', 'No service URL']
-            : state.reach.status === 'ok' ? ['is-ok', 'Answering']
             : state.reach.status === 'refused' ? ['is-warn', 'Secret refused']
             : state.reach.status === 'down' ? ['is-bad', 'Cannot connect']
+            : lacksGrant() ? ['is-warn', 'No Cadastre capability']
+            : state.reach.status === 'ok' ? ['is-ok', 'Answering']
             : ['is-idle', 'Asking…'];
         chip.hidden = false;
         chip.className = `cad-status-chip ${tone}`;
@@ -1069,7 +1114,7 @@
     /** What the page knows about the connection changed: said once, for the hero's field (js/cadastre-quick.js). */
     let reachTold = '';
     function tellReach() {
-        const now = JSON.stringify([hasApplication(), state.base?.url || '', state.reach.status, !!state.coverage?.ok]);
+        const now = JSON.stringify([hasApplication(), state.base?.url || '', state.reach.status, !!state.coverage?.ok, lacksGrant()]);
         if (now === reachTold) return;
         reachTold = now;
         document.dispatchEvent(new CustomEvent('cadastre:reach', { detail: { status: state.reach.status } }));
@@ -1105,6 +1150,13 @@
             box.innerHTML = `<div class="cad-lead-line is-alert" role="alert">${icon('fa-solid fa-plug-circle-xmark')}<div>
                 <p><b>${head}</b> ${text}</p>
                 <div class="cad-lead-links">${state.base.url ? `<button type="button" class="cad-link-btn is-alert" data-recheck>${icon('fa-solid fa-rotate-right')} Check again</button>` : ''}<a class="cad-link-btn is-alert" href="#cad-connection">Check the connection ${icon('fa-solid fa-arrow-down')}</a></div>
+            </div></div>`;
+            return;
+        }
+        if (lacksGrant()) {
+            box.innerHTML = `<div class="cad-lead-line is-alert" role="alert">${icon('fa-solid fa-lock')}<div>
+                <p><b>This production application does not hold Cadastre.</b> The Cadastre API refuses every search and every read of a production application until <code>${CAPABILITY}</code> is granted to it for production<span class="cad-tech"> (<code>403 insufficient_capabilities@${CAPABILITY}</code>)</span>: nothing on this page will answer with it — only the coverage does. A sandbox application is never refused: choose one to try everything, on an invented building.</p>
+                <div class="cad-lead-links"><a class="cad-cap-action" href="${CAPABILITIES_DOCS}" target="_blank" rel="noopener"><span>Request Cadastre</span><code class="cad-tech">${CAPABILITY}</code>${ext}</a><button type="button" class="cad-link-btn is-alert" data-environments>${icon('fa-solid fa-gear')} Choose another application</button><button type="button" class="cad-link-btn is-alert" data-recheck>${icon('fa-solid fa-rotate-right')} Check again</button></div>
             </div></div>`;
             return;
         }
@@ -1181,6 +1233,7 @@
     let coverageAsked = 0;
     async function loadCoverage() {
         const ticket = ++coverageAsked;
+        loadGrant();
         if (!hasApplication() || !state.base.url) {
             state.reach = { status: 'idle', entry: null };
             renderConnection();
@@ -2974,6 +3027,8 @@
 
     function start() {
         environmentSignature = signatureOf();
+        state.grant = null;
+        state.grantRefused = false;
         state.examplesSet = keptExamples();
         document.body.classList.toggle('cad-no-app', !hasApplication());
         setDetails(state.details);
@@ -3017,5 +3072,5 @@
         }, 1500);
     });
 
-    window.InfoniteCadastre = { state, search, call, walk, setMode, explain, recheck: loadCoverage, get answer() { return announced; } };
+    window.InfoniteCadastre = { state, search, call, walk, setMode, explain, lacksGrant, recheck: loadCoverage, capability: CAPABILITY, capabilityDocs: CAPABILITIES_DOCS, get answer() { return announced; } };
 })();

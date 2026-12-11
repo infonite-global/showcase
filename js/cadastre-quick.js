@@ -24,11 +24,11 @@
  * page's own caller (`InfoniteCadastre.call`), so it is in the page's log and its count.
  *
  * What stops the field is said ON the field (`stopOf`, Ádler 2026-12-11): the API out of reach, a refusal, a
- * province no cadastre answers for today. A notice under it — red for the connection or a refusal, amber for
+ * production application that does not hold the capability, a province no cadastre answers for today. A notice under it — red for the connection or a refusal, amber for
  * data that is not loaded — says what happened, where and why, with the way out as a button; the field takes
  * its colour and the title says it too. It shows before anything is typed when the page already knows the API
- * cannot be reached (`cadastre:reach`, js/cadastre.js): a field that fails without a sign reads as a broken
- * service.
+ * cannot be reached, or that the application lacks `product:cadastre` (`cadastre:reach`, js/cadastre.js) — and
+ * then nothing is asked at all: the refusal is known. A field that fails without a sign reads as a broken service.
  *
  * Examples: the sandbox's invented building for a sandbox application; for a production one, only public
  * buildings the page already uses (the Palacio de Navarra, the Guggenheim, Vitoria's City Hall) — never a
@@ -282,6 +282,8 @@
         if (stage === 'where') { render(); return; }
         if (stage === 'town' && answersIn(c.region.code) === false) { Q.off = c.region; render(); return; }
         if (!hasApplication()) { render(); return; }
+        // an application known to lack the capability: the refusal is known, so nothing is asked — the notice says it
+        if (api().lacksGrant?.()) { render(); return; }
         if (stage === 'done') { await readProperty(c, epoch); return; }
         const [path, query, label] = baseQuery(stage, c);
         Q.loading = true;
@@ -766,6 +768,15 @@
                 actions };
         }
         const code = (r) => (r?.status ? ` <code>${esc(`${r.status}${r.code ? ` · ${r.code}` : ''}`)}</code>` : '');
+        const capability = api().capability || 'product:cadastre';
+        if (why?.code === `insufficient_capabilities@${capability}` || (!why && api().lacksGrant?.())) {
+            const stopped = failed || Q.stage !== 'where';
+            return { tone: 'is-warn', icon: 'fa-solid fa-lock', head: stopped ? 'No access yet.' : '', say: stopped ? BACK : '',
+                title: 'This production application does not hold Cadastre',
+                text: `The Cadastre API refuses every search of a production application until <code>${esc(capability)}</code> is granted to it for production${why ? code(why) : ''}: the field cannot look anything up with it. A sandbox application is never refused: choose one to try the field, on an invented building.`,
+                actions: [{ href: api().capabilityDocs || 'https://infonite.dev/console/capabilities', external: true, icon: 'fa-solid fa-arrow-up-right-from-square', label: 'Request Cadastre' },
+                    { do: 'environments', icon: 'fa-solid fa-gear', label: 'Choose another application' }, ...(Q.chips.length ? [goBack] : [])] };
+        }
         if (why) {
             // a cadastre that is not loaded is no failure of the service: it says so, and the form lets the person type
             const unloaded = failed.status === 503;
@@ -800,7 +811,7 @@
         const stop = stopOf();
         const html = stop ? `<i class="${stop.icon}" aria-hidden="true"></i><div><b>${stop.title}</b><p>${stop.text}</p><div class="cadq-stop-actions">${
             stop.actions.map(a => (a.href
-                ? `<a href="${a.href}" data-cadq-stop="link"><i class="${a.icon}" aria-hidden="true"></i> ${esc(a.label)}</a>`
+                ? `<a href="${esc(a.href)}" data-cadq-stop="link"${a.external ? ' target="_blank" rel="noopener"' : ''}><i class="${a.icon}" aria-hidden="true"></i> ${esc(a.label)}</a>`
                 : `<button type="button" data-cadq-stop="${a.do}"><i class="${a.icon}" aria-hidden="true"></i> ${esc(a.label)}</button>`)).join('')
         }</div></div>` : '';
         field.classList.toggle('is-bad', stop?.tone === 'is-bad');
@@ -819,14 +830,20 @@
     function stopAction(action) {
         if (action === 'back') back();
         else if (action === 'sandbox') { restart(); setText(SANDBOX.postal); acceptFirst(); }
+        else if (action === 'environments') { if (typeof openSettings === 'function') openSettings(); }
         else if (action === 'again') {
             if (Q.problem) enterStage({ keepText: true });
             else if (Q.stage === 'done' && Q.done && !Q.done.pending && !Q.done.entry?.ok) enterStage();
             else api().recheck?.();
         }
     }
-    // the page learnt whether the API answers, or the coverage came: the field says it, and the map follows
-    document.addEventListener('cadastre:reach', () => render());
+    // the page learnt whether the API answers, what the application holds, or the coverage came: the field says it and
+    // the map follows — and a step that was left unasked because the refusal was known is asked now that it is not
+    document.addEventListener('cadastre:reach', () => {
+        if (!input) return;
+        const unasked = !['where', 'done'].includes(Q.stage) && !Q.base && !Q.loading && !Q.off && !Q.problem;
+        if (unasked && hasApplication() && !api().lacksGrant?.()) enterStage({ keepText: true }); else render();
+    });
 
     /** A cadastre writes in capitals; the line under the words reads them as a person writes them («Av Salvador Allende»). */
     const SMALL_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'en', 'a', 'al', 'd', 'l']);
@@ -1351,7 +1368,9 @@
             const action = event.target.closest('[data-cadq-stop]');
             if (!action) return;
             if (action.dataset.cadqStop !== 'link') { stopAction(action.dataset.cadqStop); return; }
-            const target = document.getElementById(action.getAttribute('href').slice(1));
+            // a link out (the docs) opens as any link; one into the page scrolls to it
+            const href = action.getAttribute('href');
+            const target = href.startsWith('#') ? document.getElementById(href.slice(1)) : null;
             if (!target) return;
             event.preventDefault();
             target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
