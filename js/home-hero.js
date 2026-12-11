@@ -65,6 +65,7 @@
  * drawing's assumption, not the cadastre's, and the screen says so. Colours are the showcase's: the API
  * sends none. A home found in a building drawn by its outside lights the WHOLE floor it is on (`floorOf`,
  * 2026-12-11) — never a unit: where the home sits on that floor is not in the answer, and the screen says so.
+ * In a building drawn unit by unit the home is its own drawn unit (`unitOf`), where the answer names it.
  *
  * THE SWITCH: `ENABLED` below, for good; `?home-hero=off` in the page's address, for one visit.
  *
@@ -79,7 +80,7 @@
  *
  * Styles: css/home-hero.css (class prefix `hh-`).
  */
-import { mount, reaches, FLOOR } from './landmarks.js?v=10';
+import { mount, reaches, FLOOR } from './landmarks.js?v=11';
 import { useOf, useKey, cssOf, USE_ORDER } from './use-colours.js';
 
 /** The experiment's switch. `false` and it does nothing at all: no hero, no button, no call. */
@@ -479,7 +480,22 @@ function floorOf(outcome) {
     return { level, text: `Your home's floor${label ? ` · ${label}` : ''}` };
 }
 const LIT = 'The floor your home is on is lit whole: where on it the home sits, the cadastre does not say.';
-const noteOf = (outcome) => `${hasLayout(outcome) ? 'Each unit is drawn on its floor, in the colour of its use.' : `The cadastre gives this building's outside, not its units: none is drawn.${floorOf(outcome) ? ` ${LIT}` : ''}`} ${HEIGHTS}`;
+/**
+ * The home's own drawn unit in a building drawn unit by unit — `{ reference, text }`, or null. Only where
+ * the answer's layout names it: the API gives a drawn unit its property's reference when exactly one
+ * property holds it, so a home no drawn unit names is not lit — the building is drawn as it always was.
+ */
+function unitOf(outcome) {
+    const reference = String(homeOf(outcome)?.cadastral_reference || '').trim().toUpperCase();
+    if (!reference) return null;
+    const drawn = listOf(outcome.building.layout?.floors).filter(floor => Number.isInteger(floor?.level))
+        .some(floor => listOf(floor.units).some(unit => String(unit?.cadastral_reference || '').trim().toUpperCase() === reference));
+    return drawn ? { reference, text: 'Your home' } : null;
+}
+const LIT_UNIT = 'Your home is the one in the page\'s accent: the rest of the building turns to glass around it.';
+const noteOf = (outcome) => `${hasLayout(outcome)
+    ? `Each unit is drawn on its floor, in the colour of its use.${unitOf(outcome) ? ` ${LIT_UNIT}` : ''}`
+    : `The cadastre gives this building's outside, not its units: none is drawn.${floorOf(outcome) ? ` ${LIT}` : ''}`} ${HEIGHTS}`;
 const attributionOf = (outcome) => [...new Set(listOf(outcome.building.sources).map(s => s?.attribution).filter(Boolean))].join(' · ');
 /** The most floors above ground any part of the drawn shape has — the CARTOGRAPHY's count, what the drawing stacks. */
 const floorsOf = (outcome) => Math.max(0, ...listOf(outcome.building.shape?.parts).map(p => Number(p.floors_above_ground) || 0));
@@ -531,7 +547,7 @@ function factsOf(outcome) {
     };
 }
 const buildingLine = (f) => [f.year, f.floors, f.homes, f.lift].filter(Boolean).join(' · ');
-const landmark = (outcome) => ({ building: outcome.building, surroundings: null, floor: floorOf(outcome) });
+const landmark = (outcome) => ({ building: outcome.building, surroundings: null, floor: floorOf(outcome), unit: unitOf(outcome) });
 
 /**
  * The buildings around a sure building, asked when the whole window opens and kept on the outcome — which
@@ -616,7 +632,7 @@ function drawHero(outcome, key, landing) {
             <span class="hh-address"><i class="fa-solid fa-house" aria-hidden="true"></i><b>${esc(title)}</b>${unit ? `<em class="hh-unit">${esc(unit)}</em>` : ''}${where ? `<span>${esc(where)}</span>` : ''}</span>
         </div>
         ${heroFacts(outcome)}
-        <p class="hh-note"><span class="hh-mode">${esc(modeOf(outcome))}</span> ${floorOf(outcome) ? 'Your home\'s floor is lit. ' : ''}${esc(HEIGHTS)}${attributionOf(outcome) ? ` <span class="hh-source">${esc(attributionOf(outcome))}</span>` : ''}</p>`;
+        <p class="hh-note"><span class="hh-mode">${esc(modeOf(outcome))}</span> ${floorOf(outcome) ? 'Your home\'s floor is lit. ' : unitOf(outcome) ? 'Your home is lit. ' : ''}${esc(HEIGHTS)}${attributionOf(outcome) ? ` <span class="hh-source">${esc(attributionOf(outcome))}</span>` : ''}</p>`;
     const stage = document.createElement('div');
     stage.className = 'hh-stage';
     stage.setAttribute('aria-hidden', 'true');
@@ -732,7 +748,7 @@ function explore(outcome) {
             </div>
             <button type="button" class="hh-btn" data-hh-close title="Back to the page (Esc)"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Close</button>
         </div>
-        ${uses.length ? `<div class="hh-legend">${uses.map(use => `<span><i style="background:${cssOf(useOf(use)[1])}"></i>${esc(useOf(use)[0])}</span>`).join('')}</div>` : ''}
+        ${uses.length ? `<div class="hh-legend">${unitOf(outcome) ? '<span><i style="background:var(--primary, #00a76f)"></i>Your home</span>' : ''}${uses.map(use => `<span><i style="background:${cssOf(useOf(use)[1])}"></i>${esc(useOf(use)[0])}</span>`).join('')}</div>` : ''}
         <p class="hh-view-note">${esc(noteOf(outcome))}${facts.drawn ? ` ${esc(`The drawing stacks the floors of the cadastre's cartography, up to ${facts.drawn} above ground; its register counts ${facts.floors}. The cadastre publishes both, and here they differ.`)}` : ''}${attributionOf(outcome) ? ` <b>${esc(attributionOf(outcome))}</b>` : ''}</p>`;
     document.body.appendChild(element);
     document.documentElement.classList.add('hh-locked');
@@ -752,7 +768,7 @@ function explore(outcome) {
         surroundingsOf(outcome).catch(() => null).then(around => {
             waiting.remove();
             if (open?.view !== view) return;
-            view.show({ building: outcome.building, surroundings: around, floor: floorOf(outcome) });
+            view.show({ building: outcome.building, surroundings: around, floor: floorOf(outcome), unit: unitOf(outcome) });
             if (listOf(around?.buildings).length) element.querySelector('.hh-view-note')?.insertAdjacentText('afterbegin', `The ${around.buildings.length} buildings around it are drawn by their outside, faint. `);
         });
     }

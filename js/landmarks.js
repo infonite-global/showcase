@@ -17,6 +17,12 @@
  * drawn by its outside only: the whole floor a property is on, as a band in the page's accent around the parts
  * that reach it — never the property itself, whose place on that floor the data does not carry. A building
  * with a layout draws its units, and a floor no part reaches is not drawn: `show` answers whether it was.
+ *
+ * A UNIT MAY BE MARKED (`show({ …, unit: { reference, text } })`, 2026-12-11) on a building drawn unit by unit:
+ * every drawn piece the answer gives that `cadastral_reference` takes the page's accent, the rest of the
+ * building turns to glass around it and its outline is seen through the building. A layout names the property
+ * of a unit only where exactly one holds it, so a reference no drawn unit carries marks nothing — and `show`
+ * says so (`marked`).
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -170,18 +176,28 @@ export function mount(element, { autoRotate = true, room = 1.45 } = {}) {
                 marked = true;
             });
         }
-        // the layout: each unit on its floor, as the cadastre drew it
+        // the layout: each unit on its floor, as the cadastre drew it. A unit marked takes the accent: it is opaque,
+        // so it is drawn before the glass the rest turns to and shows through it, and its outline through everything.
+        const upper = (reference) => String(reference || '').trim().toUpperCase();
+        const wanted = layout.length ? upper(landmark.unit?.reference) : '';
+        const chosen = !!wanted && layout.some(floor => floor.units.some(unit => upper(unit.cadastral_reference) === wanted));
+        const lit = chosen ? accent() : null;
+        const outline = chosen ? new THREE.LineBasicMaterial({ color: lit.clone().multiplyScalar(0.62), depthTest: false }) : null;
         layout.forEach(floor => floor.units.forEach(unit => {
             const [label, colour] = useOf(unit.use);
+            const mine = chosen && upper(unit.cadastral_reference) === wanted;
             prism(unit.footprint, local, floor.level * FLOOR, FLOOR * 0.92).forEach(g => {
-                const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.8 }));
+                const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: mine ? lit : colour, roughness: 0.8, transparent: chosen && !mine, opacity: chosen && !mine ? 0.5 : 1 }));
                 mesh.castShadow = mesh.receiveShadow = true;
-                mesh.userData = { text: `${floor.label} · ${label}${unit.surface ? ` · ${Number(unit.surface.value).toLocaleString('en')} m²` : ''}` };
-                group.add(mesh, new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), edges));
+                mesh.userData = { text: `${mine && landmark.unit.text ? `${landmark.unit.text} · ` : ''}${floor.label} · ${label}${unit.surface ? ` · ${Number(unit.surface.value).toLocaleString('en')} m²` : ''}` };
+                const lines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), mine ? outline : edges);
+                if (mine) lines.renderOrder = 10;
+                group.add(mesh, lines);
                 g.computeBoundingBox(); box.union(g.boundingBox);
                 picks.push(mesh);
             });
         }));
+        marked = marked || chosen;
         // what stands around it: one block a building, faint
         const blocks = (around?.buildings || []).flatMap(b => prism(b.footprint, local, 0, Math.max(1, b.floors_above_ground || 1) * FLOOR));
         if (blocks.length) {
