@@ -122,12 +122,6 @@ function getStorageData() {
 
 function saveStorageData(data) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    
-    // Notify Vue shell of visual changes
-    if (typeof window.setGlobalConfig === 'function') {
-        const activeConfig = data.list.find(c => c.id === data.activeId) || data.list[0];
-        window.setGlobalConfig(activeConfig);
-    }
 }
 
 function getConfig() {
@@ -205,7 +199,6 @@ async function syncActiveApp() {
     if (window.InfoniteNavBanner && typeof window.InfoniteNavBanner.render === 'function') window.InfoniteNavBanner.render();
     
     if(typeof window.br_updateActiveConfigUI === 'function') window.br_updateActiveConfigUI();
-    if (window.setGlobalConfig) window.setGlobalConfig(config);
 }
 
 // THE ENVIRONMENT'S REACH, said by the whole page (css/offline.css). The root carries it as
