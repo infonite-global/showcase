@@ -60,7 +60,8 @@
  * said (`reads`); and a word a source cut short still names its part («PORTA», «ESCAL»: `partsOf`).
  * A house of a row is given by its door (2026-12-11: «Puerta 7» is the cadastre's house 7, «Es:7 Pl:00
  * Pt:01»): a door reads as the house only when the text fits no unit under the names it says (`homeAmong`).
- * And it has other words than «casa»: «chalet», «vivienda» and «nº» name a house too (`PART_WORDS`).
+ * And it has other words than «casa»: «chalet», «vivienda» and «nº» name a house too (`PART_WORDS`) — and «N 7»
+ * or «No 7», the «nº» of a keyboard with no sign, but only when the text fits no unit with its «N» a letter.
  *
  * THE DRAWING RULE (maintainer, 2026-12-09): the view never draws a shape it does not know. It draws
  * with js/landmarks.js (`mount`/`show`): with a `layout`, unit by unit on its floor, coloured by use
@@ -246,10 +247,17 @@ const SIDE_LETTERS = { D: 'right', I: 'left', C: 'centre' };
  * figures run together are told apart («3B», «ESC2»); the words that only name a part are not tokens
  * themselves, and two in a row — a form's label and the word typed in its field, «bloque: PORTAL 2» —
  * both speak for the token that follows. «Nº 7» and «N.º 7» are the word «número»: only with their sign and
- * a figure after it — an «N» alone stays the door letter it may be («3º N»).
+ * a figure after it — an «N» alone stays the door letter it may be («3º N»). `bare` reads «N 7», «N. 7» and
+ * «No 7» as that word too — the sign left out — when the figure carries no «º» or «ª» of its own («N 3º» is
+ * a letter and a floor): a second reading, which `homeAmong` asks for only when the first fits no unit. An
+ * «N» that a block, an entrance or a staircase is said to be stays its letter in both («Portal N 1 A»).
  */
-function tokensOf(text) {
-    const marked = String(text ?? '').replace(/(^|[^\p{L}\d])n\s*\.?\s*[º°](?=\s*\d)/giu, '$1 NUMERO ')
+function tokensOf(text, bare = false) {
+    const signed = String(text ?? '').replace(/(^|[^\p{L}\d])n\s*\.?\s*[º°](?=\s*\d)/giu, '$1 NUMERO ');
+    const named = (before) => [...(partsOf((/([A-Z]+)[^A-Z0-9]*$/.exec(before.normalize('NFKD').replace(/\p{M}+/gu, '').toUpperCase()) || [])[1] || '') || [])];
+    const unsigned = (all, lead, word, at, whole) => (word.length === 1 && named(whole.slice(0, at + lead.length)).some(part => part !== 'house' && OUTER.has(part))
+        ? all : `${lead} NUMERO `);
+    const marked = (bare ? signed.replace(/(^|[^\p{L}\d])(no?)\s*\.?\s*(?=\d{1,3}(?!\s*[º°ª\d]))/giu, unsigned) : signed)
         .replace(/(\d{1,3})\s*[º°]/g, ' $1_F ').replace(/(\d{1,3})\s*ª/g, ' $1_O ');
     // «Sótano 2» is the second basement — floor -2 — not the basement's door 2
     const folded = marked.normalize('NFKD').replace(/\p{M}+/gu, '').toUpperCase().replace(/\bSOTANO\s*(\d{1,2})\b/g, ' $1_B ');
@@ -331,15 +339,21 @@ function fitOf(tokens, unit, byDoor = false) {
  * Each candidate weighs its probability times its fit (`fitOf`); the home is the one holding SURE or
  * more of the weight. Never on a page that does not hold every candidate: the home could be off it.
  * A door is read as a house (`reads`) only when the text fits NO unit under the names it says — so that
- * reading never takes a home from, nor adds a doubt to, a text some unit already explains.
+ * reading never takes a home from, nor adds a doubt to, a text some unit already explains. The same holds,
+ * after it, for «N 7» and «No 7» read as «nº 7» (`tokensOf`, `bare`): each reading is tried only when the
+ * ones before it fit no unit.
  */
 function homeAmong(rows, text, complete) {
     const tokens = tokensOf(text);
     if (!tokens.length || !complete) return null;
     const share = rows.length ? 1 / rows.length : 0;
-    const weigh = (byDoor) => rows.map(row => (Number(row.probability) || share) * fitOf(tokens, row.address?.unit, byDoor));
-    let weights = weigh(false);
-    if (!weights.some(w => w > 0)) weights = weigh(true);
+    const weigh = (said, byDoor) => rows.map(row => (Number(row.probability) || share) * fitOf(said, row.address?.unit, byDoor));
+    const bare = tokensOf(text, true);
+    let weights = [];
+    for (const [said, byDoor] of [[tokens, false], [tokens, true], [bare, false], [bare, true]]) {
+        weights = weigh(said, byDoor);
+        if (weights.some(w => w > 0)) break;
+    }
     const total = weights.reduce((sum, w) => sum + w, 0);
     if (!(total > 0)) return null;
     const top = weights.indexOf(Math.max(...weights));
