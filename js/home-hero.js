@@ -60,6 +60,7 @@
  * said (`reads`); and a word a source cut short still names its part («PORTA», «ESCAL»: `partsOf`).
  * A house of a row is given by its door (2026-12-11: «Puerta 7» is the cadastre's house 7, «Es:7 Pl:00
  * Pt:01»): a door reads as the house only when the text fits no unit under the names it says (`homeAmong`).
+ * And it has other words than «casa»: «chalet», «vivienda» and «nº» name a house too (`PART_WORDS`).
  *
  * THE DRAWING RULE (maintainer, 2026-12-09): the view never draws a shape it does not know. It draws
  * with js/landmarks.js (`mount`/`show`): with a `layout`, unit by unit on its floor, coloured by use
@@ -205,12 +206,14 @@ const OTHER_NAME = 0.8;
 const PART_WORDS = {
     BLOQUE: 'block', BLOQ: 'block', BLQ: 'block', BL: 'block',
     PORTAL: 'entrance', PTL: 'entrance', PORT: 'entrance',
-    ESCALERA: 'staircase', ESCAL: 'staircase', ESC: 'staircase', ES: 'staircase', CASA: 'house',
+    ESCALERA: 'staircase', ESCAL: 'staircase', ESC: 'staircase', ES: 'staircase',
+    // a house of a row, as its people call it: «Casa 7», «Chalet 7» (or «Chalé»), «Vivienda 7», «Nº 7» (`tokensOf` reads the sign)
+    CASA: 'house', CHALET: 'house', CHALE: 'house', VIVIENDA: 'house', VIV: 'house', VVDA: 'house', NUMERO: 'house', NUM: 'house', NRO: 'house',
     PLANTA: 'floor', PLTA: 'floor', PISO: 'floor', PL: 'floor',
     PUERTA: 'door', PTA: 'door', PRTA: 'door', PT: 'door',
 };
 /** The whole words, for one a source cut short: a form's field of seven characters keeps «PORTA 2» of «PORTAL 2». */
-const WHOLE_WORDS = ['BLOQUE', 'PORTAL', 'ESCALERA', 'PLANTA', 'PUERTA'];
+const WHOLE_WORDS = ['BLOQUE', 'PORTAL', 'ESCALERA', 'PLANTA', 'PUERTA', 'CHALET', 'VIVIENDA', 'NUMERO'];
 /**
  * The parts a word names, or null when it names none: its own (`PART_WORDS`), or the whole word it is
  * the first four letters or more of («PORTA», «ESCALER», «PUERT»). «PORTA» is also a door where Catalan,
@@ -242,10 +245,12 @@ const SIDE_LETTERS = { D: 'right', I: 'left', C: 'centre' };
  * «º» says it may be (null: nothing says): «Esc 2, 3º B» → 2 (staircase), 3 (floor), B. Letters and
  * figures run together are told apart («3B», «ESC2»); the words that only name a part are not tokens
  * themselves, and two in a row — a form's label and the word typed in its field, «bloque: PORTAL 2» —
- * both speak for the token that follows.
+ * both speak for the token that follows. «Nº 7» and «N.º 7» are the word «número»: only with their sign and
+ * a figure after it — an «N» alone stays the door letter it may be («3º N»).
  */
 function tokensOf(text) {
-    const marked = String(text ?? '').replace(/(\d{1,3})\s*[º°]/g, ' $1_F ').replace(/(\d{1,3})\s*ª/g, ' $1_O ');
+    const marked = String(text ?? '').replace(/(^|[^\p{L}\d])n\s*\.?\s*[º°](?=\s*\d)/giu, '$1 NUMERO ')
+        .replace(/(\d{1,3})\s*[º°]/g, ' $1_F ').replace(/(\d{1,3})\s*ª/g, ' $1_O ');
     // «Sótano 2» is the second basement — floor -2 — not the basement's door 2
     const folded = marked.normalize('NFKD').replace(/\p{M}+/gu, '').toUpperCase().replace(/\bSOTANO\s*(\d{1,2})\b/g, ' $1_B ');
     const tokens = [];
