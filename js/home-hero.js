@@ -58,6 +58,8 @@
  * «bloque: PORTA 2 piso: 3 puerta: A» is the state cadastre's «Es:2 Pl:03 Pt:A»): a token said to be a
  * block, an entrance or a staircase is read as whichever of them the unit has, when it has none by the name
  * said (`reads`); and a word a source cut short still names its part («PORTA», «ESCAL»: `partsOf`).
+ * A house of a row is given by its door (2026-12-11: «Puerta 7» is the cadastre's house 7, «Es:7 Pl:00
+ * Pt:01»): a door reads as the house only when the text fits no unit under the names it says (`homeAmong`).
  *
  * THE DRAWING RULE (maintainer, 2026-12-09): the view never draws a shape it does not know. It draws
  * with js/landmarks.js (`mount`/`show`): with a `layout`, unit by unit on its floor, coloured by use
@@ -66,6 +68,8 @@
  * sends none. A home found in a building drawn by its outside lights the WHOLE floor it is on (`floorOf`,
  * 2026-12-11) — never a unit: where the home sits on that floor is not in the answer, and the screen says so.
  * In a building drawn unit by unit the home is its own drawn unit (`unitOf`), where the answer names it.
+ * A house of a row lights nothing (`inRow`): its floor is every house's ground floor, and the drawing does
+ * not say which of the houses it is — the home is named in words, with its metres.
  *
  * THE SWITCH: `ENABLED` below, for good; `?home-hero=off` in the page's address, for one visit.
  *
@@ -264,10 +268,14 @@ function tokensOf(text) {
  * said; `OTHER_NAME` as the building's division under another name — only for a unit that has NO part by
  * the names said, so «escalera 2» never reads as the block of a unit that has a staircase; 0 otherwise.
  * A house and a staircase are one field of the cadastre (infonite.cadastre.unit_parts, `held_value`): 1.
+ * A house of a row has one door of its own and its people give the house by it — «Puerta 7» for the
+ * house the cadastre numbers 7, whose door is 1 like every other's: with `byDoor`, a door reads as the
+ * house, at `OTHER_NAME`. `homeAmong` asks for it only when the text fits no unit under the names it says.
  */
-function reads(said, part, have) {
+function reads(said, part, have, byDoor = false) {
     if (!said || said.has(part)) return 1;
     if (!OUTER.has(part)) return 0;
+    if (byDoor && part === 'house' && said.has('door')) return OTHER_NAME;
     const outer = [...said].filter(name => OUTER.has(name));
     if (!outer.length || outer.some(name => name in have)) return 0;
     return part === 'house' && said.has('staircase') ? 1 : OTHER_NAME;
@@ -291,9 +299,9 @@ function agreement(part, token, value) {
 /**
  * How well one candidate's unit explains EVERY token: the best product of agreements over the ways of
  * giving each token a part of its own, halved if no way keeps the address's usual order. 0 when a token
- * is left unexplained — the text says something this unit is not.
+ * is left unexplained — the text says something this unit is not. `byDoor`: a door may name a house (`reads`).
  */
-function fitOf(tokens, unit) {
+function fitOf(tokens, unit, byDoor = false) {
     const have = {};
     listOf(unit).forEach(part => { if (isRecord(part) && part.part) have[part.part] = part.value; });
     let best = 0;
@@ -302,7 +310,7 @@ function fitOf(tokens, unit) {
         const { text, parts: said } = tokens[i];
         for (const part of PART_ORDER) {
             if (used.has(part) || !(part in have)) continue;
-            const a = reads(said, part, have) * agreement(part, text, have[part]);
+            const a = reads(said, part, have, byDoor) * agreement(part, text, have[part]);
             if (!a) continue;
             used.add(part);
             walk(i + 1, used, weight * a, PART_ORDER.indexOf(part), ordered && PART_ORDER.indexOf(part) > last);
@@ -317,12 +325,16 @@ function fitOf(tokens, unit) {
  * The home among a sure building's candidates, from what the address says beyond the number — or null.
  * Each candidate weighs its probability times its fit (`fitOf`); the home is the one holding SURE or
  * more of the weight. Never on a page that does not hold every candidate: the home could be off it.
+ * A door is read as a house (`reads`) only when the text fits NO unit under the names it says — so that
+ * reading never takes a home from, nor adds a doubt to, a text some unit already explains.
  */
 function homeAmong(rows, text, complete) {
     const tokens = tokensOf(text);
     if (!tokens.length || !complete) return null;
     const share = rows.length ? 1 / rows.length : 0;
-    const weights = rows.map(row => (Number(row.probability) || share) * fitOf(tokens, row.address?.unit));
+    const weigh = (byDoor) => rows.map(row => (Number(row.probability) || share) * fitOf(tokens, row.address?.unit, byDoor));
+    let weights = weigh(false);
+    if (!weights.some(w => w > 0)) weights = weigh(true);
     const total = weights.reduce((sum, w) => sum + w, 0);
     if (!(total > 0)) return null;
     const top = weights.indexOf(Math.max(...weights));
@@ -465,12 +477,14 @@ const HEIGHTS = `Heights are floors × ${FLOOR} m — the drawing's assumption, 
  * The level is the API's: the building answer's floor of that name, or its own unit for that reference; a
  * counted floor is its own level. Null when the home's address names no floor, when the building has a
  * layout (its units are drawn), or when the cartography's outside has no such floor — the register and the
- * cartography can disagree, and a floor the drawing does not have is not lit.
+ * cartography can disagree, and a floor the drawing does not have is not lit. Null too for a house of a row
+ * (`inRow`): its floor is the ground floor of every house drawn, and lighting them all would point at
+ * the neighbours' as much as at the home.
  */
 function floorOf(outcome) {
     const home = homeOf(outcome);
     const said = listOf(home?.address?.unit).find(part => part?.part === 'floor');
-    if (!said || hasLayout(outcome)) return null;
+    if (!said || hasLayout(outcome) || inRow(outcome)) return null;
     const answer = outcome.building;
     const own = listOf(answer.units).find(unit => unit?.cadastral_reference && unit.cadastral_reference === home.cadastral_reference);
     const named = listOf(answer.floors).find(floor => String(floor?.floor) === String(said.value));
@@ -480,6 +494,9 @@ function floorOf(outcome) {
     return { level, text: `Your home's floor${label ? ` · ${label}` : ''}` };
 }
 const LIT = 'The floor your home is on is lit whole: where on it the home sits, the cadastre does not say.';
+/** Whether the home found is a house of a row — several houses the cadastre records as one building. */
+const inRow = (outcome) => listOf(homeOf(outcome)?.address?.unit).some(part => part?.part === 'house');
+const ROW = 'Your home is one of the houses drawn: which one, the cadastre\'s drawing does not say, so none is lit.';
 /**
  * The home's own drawn unit in a building drawn unit by unit — `{ reference, text }`, or null. Only where
  * the answer's layout names it: the API gives a drawn unit its property's reference when exactly one
@@ -495,7 +512,7 @@ function unitOf(outcome) {
 const LIT_UNIT = 'Your home is the one in the page\'s accent: the rest of the building turns to glass around it.';
 const noteOf = (outcome) => `${hasLayout(outcome)
     ? `Each unit is drawn on its floor, in the colour of its use.${unitOf(outcome) ? ` ${LIT_UNIT}` : ''}`
-    : `The cadastre gives this building's outside, not its units: none is drawn.${floorOf(outcome) ? ` ${LIT}` : ''}`} ${HEIGHTS}`;
+    : `The cadastre gives this building's outside, not its units: none is drawn.${floorOf(outcome) ? ` ${LIT}` : inRow(outcome) ? ` ${ROW}` : ''}`} ${HEIGHTS}`;
 const attributionOf = (outcome) => [...new Set(listOf(outcome.building.sources).map(s => s?.attribution).filter(Boolean))].join(' · ');
 /** The most floors above ground any part of the drawn shape has — the CARTOGRAPHY's count, what the drawing stacks. */
 const floorsOf = (outcome) => Math.max(0, ...listOf(outcome.building.shape?.parts).map(p => Number(p.floors_above_ground) || 0));
