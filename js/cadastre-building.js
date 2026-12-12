@@ -119,8 +119,18 @@ const polygonsOf = (geometry) => (geometry?.type === 'Polygon' ? [geometry.coord
  * this view: longitude/latitude to metres east and north of the building's `location`, one slab per floor and
  * unit. With a `layout`, each unit is its own outline on its floor (UNITS KNOWN). Without one, the building's
  * parts stand floor by floor and a property marks its whole floor (`bands`: ONLY THE OUTSIDE KNOWN) — never a
- * unit's outline the answer does not carry.
+ * unit's outline the answer does not carry. A HOUSE OF A ROW (`row`: its unit names a `house`) marks nothing
+ * there: every house of the row stands on the ground floor, so its floor would be the whole row, and which of
+ * the parts drawn is that house the answer does not say.
  */
+/** What the expanded view says of a building drawn by its outside only: what a property lights there, and what lights nothing. */
+function outside(units) {
+    const rows = units.filter(u => u.row).length;
+    if (!rows) return 'The cadastre gives this building\'s outside, not where each property sits on its floor: a property lights its whole floor, and no unit is drawn.';
+    return 'The cadastre gives this building\'s outside, not where each property sits in it: no unit is drawn. '
+        + `A house of the row lights nothing — which of the houses drawn it is, the drawing does not say${rows < units.length ? '; any other property lights its whole floor' : ''}.`;
+}
+
 function sceneOf(answer, around) {
     const [lon0, lat0] = answer.location.coordinates;
     const kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
@@ -161,7 +171,7 @@ function sceneOf(answer, around) {
         id: upper(u.cadastral_reference),
         line: listOf(u.unit).map(x => x.label).join(' · ') || where(u, u.level) || upper(u.cadastral_reference),
         use: words(u.main_use), surface: u.surface ? Number(u.surface.value) : null,
-        floorName: where(u, u.level), level: u.level ?? 0,
+        floorName: where(u, u.level), level: u.level ?? 0, row: listOf(u.unit).some(x => x.part === 'house'),
         pieces: listOf(u.pieces).map(p => ({ use: words(p.use), surface: p.surface ? Number(p.surface.value) : null, where: where(p, p.level) })),
     }));
     // what stands around it, nearest first
@@ -179,7 +189,7 @@ function sceneOf(answer, around) {
             'Drawn from the Cadastre API\'s shapes routes: GET /shapes/building and /shapes/surroundings.'],
         corner: 'In its building',
         shared: 'the building\'s floors',
-        note: `${layout.length ? 'Each property is drawn where the cadastre puts it, on its floor.' : 'The cadastre gives this building\'s outside, not where each property sits on its floor: a property lights its whole floor, and no unit is drawn.'} `
+        note: `${layout.length ? 'Each property is drawn where the cadastre puts it, on its floor.' : outside(units)} `
             + `${Number.isFinite(measured) && storey === measured ? `Floors are ${storey.toFixed(2)} m: the answer's ${roof.reference.replace('-', ' ')} height (${roof.status}) over its floors.` : `Heights are floors × ${FLOOR_M} m — the drawing's assumption, not the cadastre's.`} `
             + `${sources.join(' · ')}`,
         neighboursLabel: 'The buildings around it',
@@ -621,9 +631,17 @@ function start() {
     const unitOf = (id) => SCENE.units.find(u => u.id === id) || null;
     /**
      * Whether a slab is the property's: its own outline — or, where the scene knows only the building's outside
-     * (`bands`), the whole floor the property is on.
+     * (`bands`), the whole floor the property is on. A house of a row has no slab there: its floor is the ground
+     * floor of every house, and lighting it would say «all of them».
      */
-    const lights = (m, id) => !!id && (m.userData.unit === id || (!!SCENE.bands && !m.userData.unit && unitOf(id)?.level === m.userData.level));
+    const lights = (m, id) => {
+        if (!id) return false;
+        if (m.userData.unit === id) return true;
+        const u = SCENE.bands && !m.userData.unit ? unitOf(id) : null;
+        return !!u && !u.row && u.level === m.userData.level;
+    };
+    /** Whether the scene draws anything of the property: one that lights nothing is named, and the building stays as it is. */
+    const drawn = (id) => !!id && meshes.some(m => lights(m, id));
     function boxOf(id, level = null) {
         const box = new THREE.Box3();
         meshes.filter(m => lights(m, id) && (level === null || m.userData.level === level)).forEach(m => { m.updateMatrixWorld(); box.expandByObject(m); });
@@ -631,9 +649,11 @@ function start() {
     }
     function paint() {
         const primary = accent(), dark = primary.clone().multiplyScalar(0.62);
+        // the property the rest steps back for: the one chosen, if the scene draws it
+        const chosen = drawn(S.chosen) ? S.chosen : null;
         meshes.forEach(m => {
             const { unit: id, level, use, edges } = m.userData;
-            const mine = lights(m, S.chosen);
+            const mine = lights(m, chosen);
             const below = level < 0;
             // below ground, what stands above it steps back so the basement reads
             const quiet = S.under && !below;
@@ -644,12 +664,12 @@ function start() {
             // Around the property chosen the rest turns to glass. Expanded, it is thin: it writes no depth, so the ground
             // drawn after it washes it out and the property shows from any side. In the hero the building must still
             // read as one: the glass is thick and solid to the ground, and the property is drawn first, to show through it.
-            const thick = !S.open && !!S.chosen && !quiet;
-            m.material.opacity = mine ? 1 : quiet ? 0.1 : !S.chosen ? 1 : thick ? 0.62 : (below ? 0.55 : 0.5);
-            m.material.depthWrite = mine || thick || (!S.chosen && !quiet);
+            const thick = !S.open && !!chosen && !quiet;
+            m.material.opacity = mine ? 1 : quiet ? 0.1 : !chosen ? 1 : thick ? 0.62 : (below ? 0.55 : 0.5);
+            m.material.depthWrite = mine || thick || (!chosen && !quiet);
             m.renderOrder = mine ? (thick ? -1 : 1) : 0;
             edges.material.color.set(mine ? dark : COLORS.edge);
-            edges.material.opacity = mine ? 0.95 : quiet ? 0.12 : (S.chosen ? (below ? 0.45 : 0.28) : (below ? 0.35 : 0.5));
+            edges.material.opacity = mine ? 0.95 : quiet ? 0.12 : (chosen ? (below ? 0.45 : 0.28) : (below ? 0.35 : 0.5));
             // the property under the cursor: its outline lit, seen through every other floor, all its pieces together
             const hovered = lights(m, S.hover);
             edges.material.depthTest = !hovered;
@@ -688,7 +708,8 @@ function start() {
         const main = boxOf(u.id, u.level), at = main.isEmpty() ? boxOf(u.id) : main;
         const whole = new THREE.Box3();
         meshes.forEach(m => { m.updateMatrixWorld(); whole.expandByObject(m); });
-        const box = whole.isEmpty() ? at : whole, y = (at.min.y + at.max.y) / 2, mid = box.getCenter(new THREE.Vector3());
+        // a property the scene draws nothing of (a house of a row) is named beside the building, at its mid height
+        const box = whole.isEmpty() ? at : whole, y = at.isEmpty() ? (box.min.y + box.max.y) / 2 : (at.min.y + at.max.y) / 2, mid = box.getCenter(new THREE.Vector3());
         labelAt = { y, box, centre: new THREE.Vector3(mid.x, y, mid.z), top: new THREE.Vector3(mid.x, box.max.y, mid.z) };
         sideLabel();
     }
@@ -742,6 +763,8 @@ function start() {
         tagEl.innerHTML = `<span>${esc(u.line)}<small>${esc(u.use)} · ${m2(u.surface)}</small></span>`;
         placeLabel({ fresh: true });
         if (!move) return;
+        // nothing of it is drawn: the whole building stays in frame
+        if (!drawn(u.id)) { frame(false); return; }
         const c = boxOf(u.id).getCenter(new THREE.Vector3());
         if (u.level < 0) look(c, Math.max(reach * 2.6, 45), Math.max(reach * 0.9, 14));
         else fly(c, c.clone().add(camera.position.clone().sub(controls.target)));
@@ -846,7 +869,8 @@ function start() {
             <code>${esc(u.id)}</code>` : SCENE.units.length ? '<span class="cadb-eyebrow">Pick a property</span><h3>On the list, or in the building</h3>'
             : '<span class="cadb-eyebrow">Point at a unit</span><h3>Its floor and its use, as the cadastre draws it</h3>';
         const byFloor = new Map();
-        [...SCENE.units].sort((a, b) => b.level - a.level || (b.floorName === 'Penthouse') - (a.floorName === 'Penthouse') || a.line.localeCompare(b.line))
+        // numbers in a name count as numbers: house 2 before house 10, door 9 before door 10
+        [...SCENE.units].sort((a, b) => b.level - a.level || (b.floorName === 'Penthouse') - (a.floorName === 'Penthouse') || a.line.localeCompare(b.line, 'en', { numeric: true }))
             .forEach(x => { if (!byFloor.has(x.floorName)) byFloor.set(x.floorName, []); byFloor.get(x.floorName).push(x); });
         chrome.querySelector('[data-cadb-units]').innerHTML = [...byFloor].map(([name, list]) => `<p class="cadb-floor">${esc(name)}</p>${list.map(x =>
             `<button type="button" class="cadb-unit" data-cadb-unit="${esc(x.id)}" aria-pressed="${x.id === S.chosen}"><b>${esc(x.line.split(' · ').filter(part => part !== name).join(' · ') || name)}</b><small>${esc(cap(x.use))} · ${m2(x.surface)}</small></button>`).join('')}`).join('');
