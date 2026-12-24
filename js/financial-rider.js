@@ -23,10 +23,11 @@ const FR_MODULES = [
 
 const FR_DEFAULT_MODULES = ['customer_information_read', 'accounts_read', 'cards_read', 'loans_read'];
 
-// The markets and the kinds of entity a session can offer — the API's closed vocabularies
+// The markets and the kinds of entity a session can offer — the API's closed vocabularies. Each market
+// names the kinds selected when it is chosen: Colombia's banks are all banking for companies
 const FR_MARKETS = [
-    { code: 'ES', name: 'Spain' },
-    { code: 'CO', name: 'Colombia' }
+    { code: 'ES', name: 'Spain', entityTypes: ['retail', 'retailer_service'] },
+    { code: 'CO', name: 'Colombia', entityTypes: ['corporate'] }
 ];
 
 // In the order the demo offers them: the individual's banking first, companies last
@@ -40,7 +41,6 @@ const FR_ENTITY_TYPES = [
 
 // One market per demo session: the API takes several, the demo offers them one at a time
 const FR_DEFAULT_MARKET = 'ES';
-const FR_DEFAULT_ENTITY_TYPES = ['retail', 'retailer_service'];
 const FR_MAX_CONNECTIONS = [1, 2, 3];
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -136,10 +136,10 @@ function choiceChip(group, value, label, checked, icon = '', hint = '') {
 }
 
 /** A chip that picks the one value of a single choice: choosing it lets go of the others. */
-function radioChip(group, value, label, checked, flag = '') {
+function radioChip(group, value, label, checked, flag = '', onchange = 'syncEntities()') {
     return `
     <label class="fr-chip cursor-pointer">
-        <input type="radio" class="sr-only" name="fr-${group}" data-group="${group}" value="${value}" ${checked ? 'checked' : ''} onchange="syncEntities()"/>
+        <input type="radio" class="sr-only" name="fr-${group}" data-group="${group}" value="${value}" ${checked ? 'checked' : ''} onchange="${onchange}"/>
         <span class="fr-chip-face">${flag ? `<img class="fr-flag" src="${flagUrl(flag)}" alt="" draggable="false">` : ''}${label}</span>
     </label>`;
 }
@@ -148,12 +148,12 @@ function radioChip(group, value, label, checked, flag = '') {
 function renderEntitiesControls() {
     const markets = document.getElementById('fr-markets');
     if (markets) {
-        markets.innerHTML = FR_MARKETS.map(m => radioChip('market', m.code, m.name, m.code === FR_DEFAULT_MARKET, m.code)).join('');
+        markets.innerHTML = FR_MARKETS.map(m => radioChip('market', m.code, m.name, m.code === FR_DEFAULT_MARKET, m.code, 'onMarketChange()')).join('');
     }
     const types = document.getElementById('fr-entity-types');
     if (types) {
         types.innerHTML = FR_ENTITY_TYPES.map(t =>
-            choiceChip('entity_type', t.code, t.name, FR_DEFAULT_ENTITY_TYPES.includes(t.code), t.icon, t.hint)
+            choiceChip('entity_type', t.code, t.name, defaultEntityTypes(FR_DEFAULT_MARKET).includes(t.code), t.icon, t.hint)
         ).join('');
     }
     const limit = document.getElementById('fr-max-connections');
@@ -166,6 +166,20 @@ function renderEntitiesControls() {
     }
     syncEntities();
 }
+
+/** The kinds of entity a market starts from. */
+function defaultEntityTypes(market) {
+    return FR_MARKETS.find(m => m.code === market)?.entityTypes || [];
+}
+
+/** Another market: its own kinds of entity are selected, and any of them can still be changed. */
+window.onMarketChange = function() {
+    const kinds = defaultEntityTypes(checkedValues('market')[0]);
+    document.querySelectorAll('input[data-group="entity_type"]').forEach(box => {
+        box.checked = kinds.includes(box.value);
+    });
+    syncEntities();
+};
 
 /** The entities mode in use: the catalogue narrowed by filters, or one named engine. */
 function entitiesMode() {
@@ -1253,6 +1267,128 @@ window.buildLeadPayload = buildLeadPayload;
 /** The request Generate Session would send now, over the dialog, as HTTP or cURL (js/session-request.js). */
 window.openRequestPreview = () => InfoniteRequestPreview.open({ flow: 'financial-rider', build: buildLeadPayload });
 
+// --------------------------------------------------------------------------------
+// No entity fits the filters: what was asked for, which filter leaves it empty and what would work
+// --------------------------------------------------------------------------------
+
+/** What the API answers when the session would have nothing to offer. */
+const NO_ENTITIES = ['no_engines_available', 'no_engines_available_for_tokenized_access'];
+
+/** The ways out the screen offers now: one button each, by position. */
+let entityFixes = [];
+
+const marketName = (code) => FR_MARKETS.find(m => m.code === code)?.name || code;
+const kindName = (code) => FR_ENTITY_TYPES.find(t => t.code === code)?.name || code;
+const moduleName = (code) => window.INFONITE_FEATURES[code]?.name || code;
+const entitiesCount = (n) => `${n} ${n === 1 ? 'entity' : 'entities'}`;
+const kindsOf = (engine) => (engine.sub_categories || []).map(sub => String(sub).split(':')[1]);
+const modulesOf = (engine) => (engine.features || []).map(feature => feature?.code || feature);
+
+/**
+ * Which filters leave the session empty: each one that, let go on its own, would find entities — with
+ * the choices that find them. The rules are the API's: a market and a kind among those chosen, at least
+ * one of the modules, and with recurring access only the entities that can keep credentials.
+ */
+function diagnoseFilters(engines, settings) {
+    const asked = settings.executions_features.map(feature => feature.code);
+    const rules = {
+        market: engine => (engine.markets || []).some(code => settings.markets.includes(code)),
+        kind: engine => kindsOf(engine).some(code => settings.entity_types.includes(code)),
+        module: engine => modulesOf(engine).some(code => asked.includes(code)),
+        recurring: engine => !settings.tokenized_access || !!engine.tokenized_access,
+    };
+    const without = (name) => engines.filter(engine => Object.entries(rules).every(([rule, fits]) => rule === name || fits(engine)));
+    const options = (found, codes, codesOf) => codes
+        .map(code => ({ code, count: found.filter(engine => codesOf(engine).includes(code)).length }))
+        .filter(option => option.count > 0);
+
+    const place = settings.markets.map(marketName).join(', ');
+    const causes = [];
+    const kinds = options(without('kind'), FR_ENTITY_TYPES.map(t => t.code), kindsOf);
+    if (kinds.length) causes.push({
+        title: 'The kind of entity',
+        text: `No entity in ${place} fits the kinds you chose (${settings.entity_types.map(kindName).join(', ')}). These kinds do have some:`,
+        fixes: kinds.map(({ code, count }) => ({ label: `${kindName(code)} · ${entitiesCount(count)}`, apply: () => checkOnly('entity_type', code) })),
+    });
+    const modules = options(without('module'), FR_MODULES, modulesOf);
+    if (modules.length) causes.push({
+        title: 'The modules',
+        text: 'The entities your filters find read none of the modules you chose. They do read:',
+        fixes: modules.map(({ code }) => ({ label: `Add ${moduleName(code)}`, apply: () => checkModule(code) })),
+    });
+    const keepless = without('recurring');
+    if (settings.tokenized_access && keepless.length) causes.push({
+        title: 'Recurring access',
+        text: `Your filters find ${entitiesCount(keepless.length)}, but none that can keep credentials for recurring access.`,
+        fixes: [{ label: 'Turn Recurring Access off', apply: () => { document.getElementById('generate-recurring-access').checked = false; } }],
+    });
+    const markets = options(without('market'), FR_MARKETS.map(m => m.code), engine => engine.markets || []);
+    if (markets.length) causes.push({
+        title: 'The market',
+        text: 'The same filters do find entities in:',
+        fixes: markets.map(({ code, count }) => ({ label: `${marketName(code)} · ${entitiesCount(count)}`, apply: () => checkOnly('market', code) })),
+    });
+    return causes;
+}
+
+function checkOnly(group, code) {
+    document.querySelectorAll(`input[data-group="${group}"]`).forEach(box => { box.checked = box.value === code; });
+}
+
+function checkModule(code) {
+    const box = document.querySelector(`#modulesGrid input.feature-checkbox[value="${code}"]`);
+    if (!box) return;
+    box.checked = true;
+    toggleFeatureVisual(box);
+}
+
+/** One of the ways out: the form changes as its button says, and comes back for the session to be tried again. */
+window.applyEntityFix = function(index) {
+    entityFixes[index]?.apply();
+    syncEntities();
+    showLeadView('form');
+};
+
+/** Draws the explanation. Without the catalogue to compare with, it names the causes there can be. */
+async function renderNoEntities(settings, answer) {
+    const environment = settings.sandbox ? 'sandbox' : 'production';
+    const filters = [
+        ['Market', settings.markets.map(marketName)],
+        ['Kinds of entity', settings.entity_types.map(kindName)],
+        ['Modules', settings.executions_features.map(feature => moduleName(feature.code))],
+        ['Environment', [settings.sandbox ? 'Sandbox' : 'Production']],
+        ['Recurring access', [settings.tokenized_access ? 'On: only entities that can keep credentials' : 'Off']],
+    ];
+    document.getElementById('nl-error-empty-filters').innerHTML = filters.map(([name, values]) => `
+        <div class="flex gap-3 items-start">
+            <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 fr-asked-name shrink-0 mt-0.5">${name}</span>
+            <span class="text-xs font-bold text-slate-800 leading-relaxed min-w-0">${values.map(escapeHtml).join(', ')}</span>
+        </div>`).join('');
+
+    // The catalogue only improves the explanation: it never holds the screen back
+    const catalogue = await Promise.race([
+        loadEngineCatalogue(environment),
+        new Promise(resolve => setTimeout(() => resolve({ engines: [] }), 5000)),
+    ]);
+    let causes = diagnoseFilters(catalogue.engines, settings);
+    if (!causes.length) {
+        causes = [{
+            title: catalogue.engines.length ? 'Several filters at once' : 'What it may be',
+            text: `The market has no ${environment} entity of those kinds, the entities it has read none of the modules you chose, or, with recurring access on, none can keep credentials. Go back and widen the filters: another kind of entity is the first one to try.`,
+            fixes: [],
+        }];
+    }
+    entityFixes = causes.flatMap(cause => cause.fixes);
+    let index = 0;
+    document.getElementById('nl-error-empty-causes').innerHTML = causes.map(cause => `
+        <div class="flex flex-col gap-2">
+            <p class="text-xs text-slate-600 leading-relaxed"><strong class="text-slate-800">${cause.title}.</strong> ${escapeHtml(cause.text)}</p>
+            ${cause.fixes.length ? `<div class="flex flex-wrap gap-2">${cause.fixes.map(fix => `
+                <button type="button" class="fr-chip cursor-pointer" onclick="applyEntityFix(${index++})"><span class="fr-chip-face">${escapeHtml(fix.label)}</span></button>`).join('')}</div>` : ''}
+        </div>`).join('');
+    document.getElementById('nl-error-empty-answer').textContent = answer;
+}
+
 window.generateLeadSession = async function() {
     const btn = document.getElementById('generateLeadBtn');
     const originalContent = btn.innerHTML;
@@ -1260,12 +1396,13 @@ window.generateLeadSession = async function() {
     btn.disabled = true;
     btn.classList.add('opacity-70');
 
+    let payload = null;
     try {
         const config = InfoniteConfigManager.getConfig();
         if (!config || !config.widgetUrl) throw new Error("No active environment specified.");
         if (!config.secret || !config.appId) throw new Error("Missing App Credentials in environment settings.");
 
-        const payload = buildLeadPayload();
+        payload = buildLeadPayload();
         const result = await InfoniteFlowsManager.initSession(config.widgetUrl, config.secret, config.appId, window.FR_HISTORY_CONTEXT, payload);
         if (!result || !result.widget_url) throw new Error("Invalid response received from the server.");
 
@@ -1306,7 +1443,12 @@ window.generateLeadSession = async function() {
         // A missing capability gets its own explanation instead of the raw answer
         const detail = err.responseBody?.detail;
         const missingCapability = typeof detail === 'string' && detail.startsWith('insufficient_capabilities@');
-        document.getElementById('nl-error-generic').classList.toggle('hidden', missingCapability);
+        // So do filters that leave no entity to offer: which ones they were, and what would work
+        const nothingToOffer = NO_ENTITIES.includes(detail) && !!payload?.settings.markets;
+        if (nothingToOffer) await renderNoEntities(payload.settings, `HTTP ${err.status} · ${detail}`);
+        document.getElementById('nl-error-empty').classList.toggle('hidden', !nothingToOffer);
+        document.getElementById('nl-error-empty').classList.toggle('flex', nothingToOffer);
+        document.getElementById('nl-error-generic').classList.toggle('hidden', missingCapability || nothingToOffer);
         document.getElementById('nl-error-permission').classList.toggle('hidden', !missingCapability);
         document.getElementById('nl-error-permission').classList.toggle('flex', missingCapability);
         if (missingCapability) {
