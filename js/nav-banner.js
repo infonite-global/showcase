@@ -78,6 +78,9 @@
             // the home page is the root, whether the URL names index.html or not
             const isHome = basePath === '';
             const isFlows = currentPath.includes('/flows/');
+            // the Cadastre API's own pages (apis/): the product page and its landmarks in 3D
+            const cadastrePage = currentPath.match(/\/apis\/(cadastre|landmarks)(\.html)?$/);
+            const isCadastre = !!cadastrePage;
 
             // The glass: the surface below, thinned out, in its scheme (js/theme.js)
             const theme = window.InfoniteTheme ? window.InfoniteTheme.resolve(config) : null;
@@ -117,6 +120,7 @@
 
             const homeLink = isHome ? '#' : `${basePath}index.html`;
             const flowsHash = isHome ? '#flows' : `${basePath}index.html#flows`;
+            const cadastreLink = cadastrePage && cadastrePage[1] === 'cadastre' ? '#' : `${basePath}apis/cadastre.html`;
             
             // Extract App Name & Host Pill
             let hostPill = '';
@@ -145,7 +149,7 @@
             // The bar is asked to render on every poll of the app (every few seconds, and in a
             // burst when a background tab comes back). It is repainted only when something it
             // shows has changed, and a repaint after the first never replays the entrance.
-            const signature = JSON.stringify([nav, logoPath, statusText, lastErrorStr, cleanAppName, hostPill, isHome, isFlows, positionClass, config && config.isMock]);
+            const signature = JSON.stringify([nav, logoPath, statusText, lastErrorStr, cleanAppName, hostPill, isHome, isFlows, isCadastre, positionClass, config && config.isMock]);
             if (signature === this.lastSignature && document.getElementById('nav-banner-wrapper')) return;
             const first = !this.lastSignature;
             this.lastSignature = signature;
@@ -169,6 +173,7 @@
                         <nav class="hidden md:flex items-center gap-1 md:ml-4 pl-4 h-8" style="border-left: 1px solid ${borderColor}">
                           <a href="${homeLink}" class="nav-link px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all" style="${linkStyle(isHome)}">Home</a>
                           <a href="${flowsHash}" class="nav-link px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all" style="${linkStyle(isFlows)}">Flows</a>
+                          <a href="${cadastreLink}" class="nav-link px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all" style="${linkStyle(isCadastre)}">Cadastre</a>
                         </nav>
                         
                         <!-- Mobile Menu Toggle -->
@@ -207,6 +212,7 @@
                         <div id="nav-banner-mobile-menu" class="w-full hidden mt-3 flex-col gap-3 pt-3 border-t md:hidden" style="border-top-color: ${borderColor};">
                             <a href="${homeLink}" class="block w-full text-center px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all" style="${linkStyle(isHome)} border: 1px solid ${borderColor}">Home</a>
                             <a href="${flowsHash}" class="block w-full text-center px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all" style="${linkStyle(isFlows)} border: 1px solid ${borderColor}">Flows</a>
+                            <a href="${cadastreLink}" class="block w-full text-center px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all" style="${linkStyle(isCadastre)} border: 1px solid ${borderColor}">Cadastre</a>
                             
                             ${config && !config.isMock ? `
                               <div class="flex items-center justify-between px-4 py-2 rounded-xl border" style="border-color: ${borderColor}; background: ${hoverBg}">
