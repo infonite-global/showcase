@@ -33,13 +33,18 @@ function clientsApiUrl(widgetUrl) {
     return String(widgetUrl || '').replace('widgets', 'clients').replace(':2283', ':2282').replace(/\/$/, '');
 }
 
-/** The financial engines of an environment, from `GET /config/engines/list` — or none, with where it failed, when it cannot be read. */
-async function fetchEngineList(environment) {
+/**
+ * The financial engines of an environment, from `GET /config/engines/list` — or none, with where it
+ * failed, when it cannot be read. The catalogue lists every engine with its status, the ones not
+ * live yet included; `runnable` asks only for those a session can be started with.
+ */
+async function fetchEngineList(environment, { runnable = false } = {}) {
     const config = window.InfoniteConfigManager ? window.InfoniteConfigManager.getConfig() : null;
     const base = clientsApiUrl(config?.widgetUrl);
     try {
         if (!config || config.isMock || !config.secret) throw new Error('No application selected');
-        const response = await fetch(`${base}/api/config/engines/list?main_category=financial&environment=${environment}`, {
+        const only = runnable ? '&is_available=true' : '';
+        const response = await fetch(`${base}/api/config/engines/list?main_category=financial&environment=${environment}${only}`, {
             headers: { 'X-APP-SECRET': config.secret }
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);

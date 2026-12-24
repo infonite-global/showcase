@@ -226,7 +226,7 @@ function sessionEnvironment() {
     return document.getElementById('generate-sandbox-mode')?.checked ? 'sandbox' : 'production';
 }
 
-/** Reads the financial engines of an environment, once per environment. */
+/** Reads the financial engines of an environment that can run, once per environment: a session is named one of those. */
 function loadEngineCatalogue(environment) {
     if (FR_CATALOGUE.environment === environment && (FR_CATALOGUE.engines.length || FR_CATALOGUE.loading)) {
         return FR_CATALOGUE.loading || Promise.resolve(FR_CATALOGUE);
@@ -234,7 +234,7 @@ function loadEngineCatalogue(environment) {
     FR_CATALOGUE.environment = environment;
     FR_CATALOGUE.engines = [];
     FR_CATALOGUE.loading = (async () => {
-        Object.assign(FR_CATALOGUE, await fetchEngineList(environment));
+        Object.assign(FR_CATALOGUE, await fetchEngineList(environment, { runnable: true }));
         FR_CATALOGUE.loading = null;
         return FR_CATALOGUE;
     })();
@@ -456,16 +456,30 @@ function renderSelectionSummary() {
     hint.textContent = `Saved for Financial Rider · ${layout} · ${first} first · ${marks} highlighted`;
 }
 
-/** Every financial entity the application may offer, production's and sandbox's, once per page. */
+/** An engine's statuses, the one closest to running first: the order the platform picks an entity's alternative by. */
+const FR_STATUS_RANK = ['published', 'partial', 'maintenance', 'implementing', 'draft'];
+
+/** How the selection screen marks an entity that cannot be opened, from its status; null for one that can. */
+const entityMark = (status) => ({ draft: 'coming soon', implementing: 'coming soon', maintenance: 'maintenance' }[status] || null);
+
+/**
+ * Every financial entity the application may offer, production's and sandbox's, once per page —
+ * the ones not live yet too: a session lists them, marked, so they can go first or be highlighted.
+ * An entity's status is its best alternative's, as the session would choose it.
+ */
 function loadSelectionEntries() {
     if (FR_SEL.entries.length) return Promise.resolve();
     if (FR_SEL.loading) return FR_SEL.loading;
     FR_SEL.loading = (async () => {
-        const lists = await Promise.all(['production', 'sandbox'].map(fetchEngineList));
+        const lists = await Promise.all(['production', 'sandbox'].map(environment => fetchEngineList(environment)));
+        const rank = (status) => (FR_STATUS_RANK.indexOf(status) + 1) || FR_STATUS_RANK.length + 1;
         const byCode = new Map();
         lists.forEach(({ engines }, i) => engines.forEach(engine => {
             const code = engine.engine_code || String(engine.reference || '').split('-')[0];
-            if (code && !byCode.has(code)) byCode.set(code, { code, name: engine.name || code, markets: engine.markets || [], sandbox: i === 1 });
+            if (!code) return;
+            const known = byCode.get(code);
+            if (!known) byCode.set(code, { code, name: engine.name || code, markets: engine.markets || [], sandbox: i === 1, status: engine.status });
+            else if (rank(engine.status) < rank(known.status)) known.status = engine.status;
         }));
         FR_SEL.entries = [...byCode.values()];
         FR_SEL.source = lists[0].source;
@@ -658,14 +672,15 @@ function renderSelectionCatalogue() {
     const query = normalize(FR_SEL.query.trim());
     const entries = FR_SEL.entries.filter(entry =>
         (FR_SEL.market === 'all' || entry.markets.includes(FR_SEL.market)) &&
-        (!query || normalize([entry.name, entry.code, ...entry.markets].join(' ')).includes(query)));
+        (!query || normalize([entry.name, entry.code, ...entry.markets, entityMark(entry.status)].join(' ')).includes(query)));
     document.getElementById('sel-catalogue-count').textContent = `${entries.length}`;
     const first = FR_SEL.draft.priority_engines;
     const full = first.length >= FR_MAX_FIRST;
     list.innerHTML = entries.length
         ? entries.map(entry => {
             const place = first.indexOf(entry.code);
-            const tags = [...entry.markets.slice(0, 3), ...(entry.sandbox ? ['sandbox'] : [])].map(tag => `<span class="fr-tag">${tag}</span>`).join('');
+            const mark = entityMark(entry.status);
+            const tags = [...entry.markets.slice(0, 3), ...(entry.sandbox ? ['sandbox'] : []), ...(mark ? [mark] : [])].map(tag => `<span class="fr-tag">${tag}</span>`).join('');
             return `
             <li class="fr-sel-row" draggable="true" data-code="${entry.code}" data-zone="catalogue" ondragstart="selDragStart(event)" ondragend="selDragEnd(event)">
                 <span class="fr-sel-grip" title="Drag it to the list"><i class="fa-solid fa-grip-vertical"></i></span>
