@@ -184,6 +184,10 @@
       .fr-engine-tile.is-selected { border-color: var(--primary); background: var(--primary-container); }
       .fr-engine-tile .fr-engine-logo { width: 48px; height: 48px; background: #fff; }
       .fr-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 6px; background: #f1f5f9; color: #64748b; font-size: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; }
+      .fr-tag i { margin-right: 4px; font-size: 7px; }
+      .fr-tag.is-sandbox { background: #fef3c7; color: #b45309; box-shadow: inset 0 0 0 1px #fcd34d; }
+      .fr-tag.is-soon { background: #e0f2fe; color: #0369a1; box-shadow: inset 0 0 0 1px #bae6fd; }
+      .fr-tag.is-maintenance { background: #ffe4e6; color: #be123c; box-shadow: inset 0 0 0 1px #fecdd3; }
       .fr-search { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: #fff; border: 1px solid rgba(0,0,0,0.1); box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06); }
       .fr-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-container); }
       .fr-search > i { color: #94a3b8; }
@@ -220,6 +224,14 @@
       .fr-sel-row[draggable="true"] { cursor: grab; }
       .fr-sel-row:hover { border-color: rgba(0,0,0,0.2); }
       .fr-sel-row.is-first { border-color: rgba(var(--primary-rgb), 0.35); background: linear-gradient(90deg, var(--primary-container), #fff 55%); }
+      /* a sandbox entity: a dashed amber edge on an amber wash, told from a real one before its tag is read */
+      .fr-sel-row.is-sandbox { border: 1px dashed #f0b95a; background: #fffbeb; }
+      .fr-sel-row.is-sandbox:hover { border-color: #d97706; }
+      .fr-sel-row.is-sandbox.is-first { background: linear-gradient(90deg, var(--primary-container), #fffbeb 55%); }
+      .fr-sel-row.is-sandbox .fr-sel-logo { border-color: #fcd34d; }
+      /* an entity a session lists and does not open (not live yet, or paused): its logo and name stand back */
+      .is-unavailable > .fr-sel-logo img { filter: grayscale(1); opacity: 0.5; }
+      .is-unavailable > .fr-sel-name b { color: #64748b; }
       .fr-sel-row.is-dragging { opacity: 0.4; }
       .fr-sel-row.drop-before::before, .fr-sel-row.drop-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 3px; border-radius: 3px; background: var(--primary); }
       .fr-sel-row.drop-before::before { top: -5px; }
@@ -234,7 +246,7 @@
       .fr-sel-icon { width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 10px; transition: all 150ms; }
       .fr-sel-icon:hover:not(:disabled) { background: #f1f5f9; color: #334155; }
       .fr-sel-icon:disabled { opacity: 0.3; cursor: not-allowed; }
-      .fr-sel-icon.is-star.is-on { color: #f59e0b; }
+      .fr-sel-icon.is-star.is-on { color: var(--primary); }
       .fr-sel-icon.is-add { background: var(--primary-container); color: var(--primary); }
       .fr-sel-icon.is-add:hover:not(:disabled) { background: var(--primary); color: #fff; }
       .fr-sel-icon.is-remove:hover:not(:disabled) { background: #fef2f2; color: #ef4444; }
@@ -250,19 +262,21 @@
       .fr-lp-row i { height: 10px; border-radius: 3px; background: #cbd5e1; }
       .fr-layout input:checked + .fr-layout-face .fr-lp-row i { background: var(--primary); opacity: 0.55; }
       .fr-lp-line { height: 5px; border-radius: 3px; background: #e2e8f0; }
-      .fr-hl { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; border: 1px solid #fde68a; background: #fffbeb; }
+      /* a highlight wears the application's colour on a plain card: amber is what a sandbox entity wears */
+      .fr-hl { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; border: 1px solid rgba(var(--primary-rgb), 0.3); background: #f8fafc; box-shadow: inset 3px 0 0 var(--primary); }
       .fr-hl-head { display: flex; align-items: center; gap: 10px; }
+      .fr-sel-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
       .fr-hl-fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
       @media (min-width: 640px) { .fr-hl-fields { grid-template-columns: 1fr auto; } }
       .fr-hl-icons { display: flex; flex-wrap: wrap; gap: 4px; }
       .fr-hl-icon { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #fff; border: 1px solid rgba(0,0,0,0.08); color: #94a3b8; font-size: 11px; transition: all 150ms; }
-      .fr-hl-icon:hover { color: #b45309; border-color: #fcd34d; }
-      .fr-hl-icon.is-on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+      .fr-hl-icon:hover { color: var(--primary); border-color: rgba(var(--primary-rgb), 0.5); }
+      .fr-hl-icon.is-on { background: var(--primary); border-color: var(--primary); color: #fff; }
       .fr-hl-tile { position: relative; width: 112px; height: 76px; border-radius: 12px; background: #fff; border: 1px solid rgba(0,0,0,0.08); }
       .fr-hl-tile::before { content: ''; position: absolute; left: 38px; top: 22px; width: 36px; height: 32px; border-radius: 8px; background: #f1f5f9; }
       .fr-hl-spot { position: absolute; width: 22px; height: 12px; border-radius: 6px; background: #f1f5f9; border: 1px dashed #cbd5e1; transform: translate(-50%, -50%); transition: all 150ms; }
-      .fr-hl-spot:hover { border-color: #f59e0b; }
-      .fr-hl-spot.is-on { background: #f59e0b; border: 1px solid #f59e0b; box-shadow: 0 2px 6px rgba(245, 158, 11, 0.45); }
+      .fr-hl-spot:hover { border-color: var(--primary); }
+      .fr-hl-spot.is-on { background: var(--primary); border: 1px solid var(--primary); box-shadow: 0 2px 6px rgba(var(--primary-rgb), 0.45); }
       .fr-hl-text.is-invalid { border-color: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; }
     </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet">
@@ -1100,6 +1114,6 @@
 <script src="../../js/session-capabilities.js?v=1"></script>
 <script src="../../js/session-launcher.js?v=2"></script>
 <script src="../../js/session-request.js?v=1"></script>
-<script src="../../js/financial-rider.js?v=18"></script>
+<script src="../../js/financial-rider.js?v=19"></script>
 </body>
 </html>

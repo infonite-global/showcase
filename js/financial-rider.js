@@ -459,8 +459,26 @@ function renderSelectionSummary() {
 /** An engine's statuses, the one closest to running first: the order the platform picks an entity's alternative by. */
 const FR_STATUS_RANK = ['published', 'partial', 'maintenance', 'implementing', 'draft'];
 
-/** How the selection screen marks an entity that cannot be opened, from its status; null for one that can. */
-const entityMark = (status) => ({ draft: 'coming soon', implementing: 'coming soon', maintenance: 'maintenance' }[status] || null);
+/**
+ * How the selection screen marks an entity a session lists and does not open, from its status; null
+ * for one it opens. The widget draws the first two as coming soon and the third as in maintenance.
+ */
+const FR_STATUS_MARKS = {
+    draft: { kind: 'soon', label: 'coming soon · draft', icon: 'fa-solid fa-hourglass-half', title: 'Not live yet (draft): a session lists it as coming soon and does not open it' },
+    implementing: { kind: 'soon', label: 'coming soon · implementing', icon: 'fa-solid fa-hourglass-half', title: 'Being implemented: a session lists it as coming soon and does not open it' },
+    maintenance: { kind: 'maintenance', label: 'maintenance', icon: 'fa-solid fa-wrench', title: 'Paused for maintenance: a session lists it and does not open it until it is back' },
+};
+const entityMark = (status) => FR_STATUS_MARKS[status] || null;
+const FR_SANDBOX_MARK = { kind: 'sandbox', label: 'sandbox', icon: 'fa-solid fa-flask', title: 'A demo entity that answers with test data: only a sandbox session offers it' };
+
+/** The tags that tell an entity apart at a glance: sandbox, and a status a session does not open. */
+function entityMarks(entry) {
+    return [entry.sandbox ? FR_SANDBOX_MARK : null, entityMark(entry.status)].filter(Boolean)
+        .map(mark => `<span class="fr-tag is-${mark.kind}" title="${mark.title}"><i class="${mark.icon}"></i>${mark.label}</span>`).join('');
+}
+
+/** The classes a row or a card of that entity wears: the sandbox edge, and the stand-back of one not opened. */
+const entityClasses = (entry) => `${entry.sandbox ? 'is-sandbox' : ''} ${entityMark(entry.status) ? 'is-unavailable' : ''}`;
 
 /**
  * Every financial entity the application may offer, production's and sandbox's, once per page —
@@ -603,17 +621,21 @@ function renderSelectionFirst() {
     count.textContent = `${codes.length} of ${FR_MAX_FIRST}`;
     count.classList.toggle('is-full', codes.length >= FR_MAX_FIRST);
     document.getElementById('sel-first').innerHTML = codes.length
-        ? codes.map((code, i) => `
-            <li class="fr-sel-row is-first" draggable="true" data-code="${code}" data-zone="first" ondragstart="selDragStart(event)" ondragend="selDragEnd(event)">
+        ? codes.map((code, i) => {
+            const entry = entryOf(code);
+            const marks = entityMarks(entry);
+            return `
+            <li class="fr-sel-row is-first ${entityClasses(entry)}" draggable="true" data-code="${code}" data-zone="first" ondragstart="selDragStart(event)" ondragend="selDragEnd(event)">
                 <span class="fr-sel-grip" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></span>
                 <span class="fr-sel-index">${i + 1}</span>
                 ${selectionLogo(code)}
-                <span class="fr-sel-name"><b>${escapeHtml(entryOf(code).name)}</b><small>${code}</small></span>
+                <span class="fr-sel-name"><b>${escapeHtml(entry.name)}</b><small>${code}</small>${marks ? `<span class="fr-sel-marks">${marks}</span>` : ''}</span>
                 ${starButton(code)}
                 <button type="button" class="fr-sel-icon" title="Move up" onclick="moveFirst('${code}', -1)" ${i === 0 ? 'disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button>
                 <button type="button" class="fr-sel-icon" title="Move down" onclick="moveFirst('${code}', 1)" ${i === codes.length - 1 ? 'disabled' : ''}><i class="fa-solid fa-arrow-down"></i></button>
                 <button type="button" class="fr-sel-icon is-remove" title="Back to the catalogue's order" onclick="unpinEntity('${code}')"><i class="fa-solid fa-xmark"></i></button>
-            </li>`).join('')
+            </li>`;
+        }).join('')
         : '<li class="fr-sel-empty"><i class="fa-solid fa-arrow-down-wide-short"></i> None first: the catalogue\'s own order. Drop entities here, or press + on one.</li>';
 }
 
@@ -628,11 +650,14 @@ function renderSelectionHighlighted() {
         return `<button type="button" class="fr-hl-spot ${on ? 'is-on' : ''}" style="left: ${left}%; top: ${vertical === 'top' ? 0 : 100}%" title="${vertical} ${horizontal}" onclick="setHighlightPlace('${code}', '${vertical}', '${horizontal}')"></button>`;
     };
     document.getElementById('sel-highlighted').innerHTML = marks.length
-        ? marks.map(([code, mark]) => `
+        ? marks.map(([code, mark]) => {
+            const entry = entryOf(code);
+            const tags = entityMarks(entry);
+            return `
             <div class="fr-hl">
-                <div class="fr-hl-head">
+                <div class="fr-hl-head ${entityMark(entry.status) ? 'is-unavailable' : ''}">
                     ${selectionLogo(code)}
-                    <span class="fr-sel-name"><b>${escapeHtml(entryOf(code).name)}</b><small>${code}</small></span>
+                    <span class="fr-sel-name"><b>${escapeHtml(entry.name)}</b><small>${code}</small>${tags ? `<span class="fr-sel-marks">${tags}</span>` : ''}</span>
                     <button type="button" class="fr-sel-icon is-remove" title="Stop highlighting it" onclick="toggleHighlight('${code}')"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="fr-hl-fields">
@@ -647,7 +672,8 @@ function renderSelectionHighlighted() {
                         <div class="fr-hl-tile">${['top', 'bottom'].map(v => ['left', 'center', 'right'].map(h => spot(code, mark, v, h)).join('')).join('')}</div>
                     </div>
                 </div>
-            </div>`).join('')
+            </div>`;
+        }).join('')
         : '<div class="fr-sel-empty"><i class="fa-regular fa-star"></i> None highlighted. Mark an entity with its star.</div>';
 }
 
@@ -672,20 +698,19 @@ function renderSelectionCatalogue() {
     const query = normalize(FR_SEL.query.trim());
     const entries = FR_SEL.entries.filter(entry =>
         (FR_SEL.market === 'all' || entry.markets.includes(FR_SEL.market)) &&
-        (!query || normalize([entry.name, entry.code, ...entry.markets, entityMark(entry.status)].join(' ')).includes(query)));
+        (!query || normalize([entry.name, entry.code, ...entry.markets, entry.sandbox ? 'sandbox' : '', entityMark(entry.status)?.label].join(' ')).includes(query)));
     document.getElementById('sel-catalogue-count').textContent = `${entries.length}`;
     const first = FR_SEL.draft.priority_engines;
     const full = first.length >= FR_MAX_FIRST;
     list.innerHTML = entries.length
         ? entries.map(entry => {
             const place = first.indexOf(entry.code);
-            const mark = entityMark(entry.status);
-            const tags = [...entry.markets.slice(0, 3), ...(entry.sandbox ? ['sandbox'] : []), ...(mark ? [mark] : [])].map(tag => `<span class="fr-tag">${tag}</span>`).join('');
+            const tags = entry.markets.slice(0, 3).map(tag => `<span class="fr-tag">${tag}</span>`).join('') + entityMarks(entry);
             return `
-            <li class="fr-sel-row" draggable="true" data-code="${entry.code}" data-zone="catalogue" ondragstart="selDragStart(event)" ondragend="selDragEnd(event)">
+            <li class="fr-sel-row ${entityClasses(entry)}" draggable="true" data-code="${entry.code}" data-zone="catalogue" ondragstart="selDragStart(event)" ondragend="selDragEnd(event)">
                 <span class="fr-sel-grip" title="Drag it to the list"><i class="fa-solid fa-grip-vertical"></i></span>
                 ${selectionLogo(entry.code)}
-                <span class="fr-sel-name"><b>${escapeHtml(entry.name)}</b><small>${entry.code}</small>${tags ? `<span class="flex flex-wrap gap-1 mt-1">${tags}</span>` : ''}</span>
+                <span class="fr-sel-name"><b>${escapeHtml(entry.name)}</b><small>${entry.code}</small>${tags ? `<span class="fr-sel-marks">${tags}</span>` : ''}</span>
                 ${starButton(entry.code)}
                 ${place >= 0
                     ? `<span class="fr-sel-place" title="It goes first, at this place">#${place + 1}</span>`
