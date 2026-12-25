@@ -4,7 +4,8 @@
  * catalogue, and which bank each product of a unified position comes from. The position merges what
  * every bank returned, so a product is told apart by its entity code — the IBAN's bank code, a card's
  * issuer — matched against the engines the session connected, whose code ends with the same country
- * and entity (`SANTANDERXXXFIN100ES0049` is Spain, entity 0049).
+ * and entity (`SANTANDERXXXFIN100ES0049` is Spain, entity 0049) — or against the other code its
+ * bank also answers to (`OTHER_CODES`).
  */
 
 /** An engine's logo, from the public assets host, built from its code: the square one, or the wide one. */
@@ -63,6 +64,15 @@ async function fetchEngineList(environment, { runnable = false } = {}) {
 /** An entity as the position names it: its country and its code, without the zeros a code is padded with. */
 const entityKey = (country, code) => `${String(country || '').toUpperCase()}:${String(code || '').replace(/^0+(?=.)/, '')}`;
 
+/**
+ * The banks whose products carry another code than their engine's, by the engine's entity.
+ * Bancolombia's accounts say 1007 while its engine code ends in 0007: `entity_code` is part of the
+ * API's contract, so it is the page that knows both. One bank per line, never a rule that guesses.
+ */
+const OTHER_CODES = {
+    'CO:7': ['1007'],
+};
+
 /** The entity an engine reads, from its code: the country and the entity are its last six characters. */
 function entityOfEngine(reference) {
     const code = String(reference || '').split('-')[0];
@@ -83,14 +93,18 @@ function entityOfProduct(product) {
 
 /**
  * The bank of the session a product belongs to: by country and entity — or by entity alone when the
- * product names no country, as a generic identifier may not. Null when no connection reads it.
+ * product names no country, as a generic identifier may not. A bank that answers to the code as its
+ * own comes before one that only lists it in `OTHER_CODES`. Null when no connection reads it.
  */
 function bankOfProduct(banks, product) {
     const key = entityOfProduct(product);
     if (!key) return null;
     if (banks.has(key)) return banks.get(key);
     const [country, code] = key.split(':');
-    return country ? null : [...banks.values()].find(bank => bank.entity === code) || null;
+    const candidates = [...banks.values()].filter(bank => !country || bank.country === country);
+    return candidates.find(bank => bank.entity === code)
+        || candidates.find(bank => OTHER_CODES[bank.key]?.includes(code))
+        || null;
 }
 
 /**
