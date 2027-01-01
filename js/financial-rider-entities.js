@@ -66,11 +66,13 @@ const entityKey = (country, code) => `${String(country || '').toUpperCase()}:${S
 
 /**
  * The banks whose products carry another code than their engine's, by the engine's entity.
- * Bancolombia's accounts say 1007 while its engine code ends in 0007: `entity_code` is part of the
- * API's contract, so it is the page that knows both. One bank per line, never a rule that guesses.
+ * A Colombian bank's accounts say its national code, 1007 for Bancolombia and 1013 for BBVA, while the
+ * engine codes end in 0007 and 0013: `entity_code` is part of the API's contract, so it is the page
+ * that knows both. One bank per line, never a rule that guesses.
  */
 const OTHER_CODES = {
     'CO:7': ['1007'],
+    'CO:13': ['1013'],
 };
 
 /** The entity an engine reads, from its code: the country and the entity are its last six characters. */
