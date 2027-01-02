@@ -298,27 +298,65 @@
         RK.openProfile(profile(), { flag: crossedIdentity(), flagText: "The banks disagree on who this person is: this profile is the first bank's." });
     }
 
+    // ---------------------------------------------------------------- whose the money is
+
+    /** What a balance or a payment in the person's favour is called, wherever it is drawn. */
+    const FAVOUR = 'In your favour';
+
+    /**
+     * Whether a card's or a loan's balance, or their next payment, is in the person's favour. The
+     * sign is the one the API returned and is only read here, never changed: what the person owes is
+     * negative, what is theirs is positive. Owing is what a credit card or a loan usually says, so a
+     * debt is drawn as it came, like any other figure. A figure in favour is the one that must not
+     * pass for a debt (0,02 € would read as two cents spent), so it carries its plus sign, its own
+     * name and its own colour. An amount the bank did not give (`NaN`) is neither of the two.
+     */
+    const inFavour = (value) => has(value) && Number(value.amount) > 0;
+
+    /** A balance or a payment as it is written: what is in the person's favour, with its plus sign. */
+    const standing = (value) => (inFavour(value) ? money(value, { sign: true }) : money(value));
+    const favourTone = (value) => (inFavour(value) ? 'is-favour' : '');
+
+    /** The name a figure in favour goes by, in the place of «Used» or «Outstanding». */
+    const favourMark = () => `<span class="frp-favour"><i class="fa-solid fa-circle-plus"></i>${FAVOUR}</span>`;
+
+    /** The next payment of a card or a loan: owed, as it came; in the person's favour, said so over its date. */
+    function nextPayment(value, date) {
+        const when = date ? day(date) : '';
+        const sub = inFavour(value) ? `<em class="frp-favour-word">${FAVOUR}</em>${when ? ` · ${when}` : ''}` : when;
+        return fact('Next payment', has(value) ? standing(value) : '', { tone: favourTone(value), sub });
+    }
+
     // ---------------------------------------------------------------- the pieces a product is drawn with
 
-    /** The figure a product is read by in a list, or null when the bank returned none. */
+    /** The figure a product is read by in a list, or null when the bank returned none; `favour` when it is the person's. */
     function headline(familyKey, p) {
         const pick = (...pairs) => pairs.find(([, value]) => has(value)) || null;
+        const owed = (label, value) => [inFavour(value) ? FAVOUR : label, value];
         const found = {
             accounts: () => pick(['Available', p.available], ['Booked', p.booked]),
-            cards: () => pick(['Used', p.disposed], ['Available', p.available]),
+            cards: () => pick(owed('Used', p.disposed), ['Available', p.available]),
             deposits: () => pick(['Balance', p.balance], ['Available', p.available]),
-            loans: () => pick(['Outstanding', p.outstanding_balance]),
+            loans: () => pick(owed('Outstanding', p.outstanding_balance)),
             pensions: () => pick(['Valuation', p.valuation]),
             direct_debits: () => pick(['Last charge', lastCharge(p)?.amount]),
         }[familyKey]?.();
-        return found ? { label: found[0], value: found[1] } : null;
+        return found ? { label: found[0], value: found[1], favour: found[0] === FAVOUR } : null;
     }
+
+    /**
+     * A headline's name and figure as they are drawn: the favour mark and the plus sign when it is the
+     * person's, with a line under the mark (`note`) where there is room to say what that means.
+     */
+    const headLabel = (head, note = '') => (head.favour ? favourMark() + (note ? `<small class="frp-favour-note">${note}</small>` : '') : head.label);
+    const headFigure = (head) => (head.favour ? standing(head.value) : money(head.value));
 
     /** How much of a loan is repaid — only when the bank gave both what it lent and what is left. */
     function repaid(p) {
         if (!has(p.initial_balance) || !has(p.outstanding_balance)) return null;
         const lent = Math.abs(Number(p.initial_balance.amount));
-        const left = Math.abs(Number(p.outstanding_balance.amount));
+        // a balance in the person's favour leaves nothing to repay
+        const left = inFavour(p.outstanding_balance) ? 0 : Math.abs(Number(p.outstanding_balance.amount));
         return lent && left <= lent * 1.0001 ? { part: 1 - left / lent, left } : null;
     }
 
@@ -327,7 +365,8 @@
         if (!has(p.limit) || !has(p.disposed)) return null;
         const limit = Math.abs(Number(p.limit.amount));
         if (!limit) return null;
-        const part = Math.abs(Number(p.disposed.amount)) / limit;
+        // a balance in the holder's favour draws on no credit: none of the limit is in use
+        const part = inFavour(p.disposed) ? 0 : Math.abs(Number(p.disposed.amount)) / limit;
         return { part, tone: part >= 0.9 ? 'is-high' : part >= 0.7 ? 'is-mid' : '' };
     }
 
@@ -346,7 +385,7 @@
                     <b title="${esc(title)}">${esc(title)}</b>
                     <small>${bankLine(p)}${number ? `<i class="rk-dot"></i><span class="rk-mono">${esc(number)}</span>` : ''}</small>
                 </span>
-                ${head ? `<span class="frp-row-figure"><b class="${signOf(head.value) === 'is-negative' && head.label === 'Available' ? 'is-negative' : ''}">${money(head.value)}</b><small>${head.label}</small></span>` : ''}
+                ${head ? `<span class="frp-row-figure ${head.favour ? 'is-favour' : ''}"><b class="${signOf(head.value) === 'is-negative' && head.label === 'Available' ? 'is-negative' : ''}">${headFigure(head)}</b><small>${head.favour ? '<i class="fa-solid fa-circle-plus"></i>' : ''}${head.label}</small></span>` : ''}
                 <i class="fa-solid fa-chevron-right frp-row-go"></i>
             </button>`;
     }
@@ -468,12 +507,12 @@
                 title: nameOf(p, 'Card'),
                 tags: kindTag(p.sub_family) + statusTag(p.status),
                 sub: subLine(`<span class="rk-mono">${esc(grouped(p.identifier))}</span>`, esc(titleCase(p.identifier?.brand)), esc(describe(p))),
-                main: head ? amount(head.label, money(head.value)) : '',
+                main: head ? amount(headLabel(head), headFigure(head), { tone: head.favour ? 'is-favour' : '' }) : '',
                 gauge: use ? meter(use.part, { left: `<b>${share(use.part)}</b> of the limit in use`, right: told ? `${money(p.available)} available` : '', tone: use.tone }) : '',
                 facts: [
                     head?.label !== 'Available' && has(p.available) && !told ? fact('Available', money(p.available)) : null,
                     fact('Limit', has(p.limit) ? money(p.limit) : ''),
-                    fact('Next payment', has(p.payment_amount) ? money(p.payment_amount) : '', { sub: p.next_payment_date ? day(p.next_payment_date) : '' }),
+                    nextPayment(p.payment_amount, p.next_payment_date),
                     fact('Expires', expiry(p.expiration_date)),
                     accountFact('Linked account', p.linked_account),
                 ],
@@ -498,16 +537,17 @@
         },
         loans: (p) => {
             const periods = p.total_periods ? `${p.current_period ?? '—'} of ${p.total_periods}` : '';
+            const head = headline('loans', p);
             const paid = repaid(p);
             return productCard({
                 title: nameOf(p, 'Loan'),
                 tags: kindTag(p.sub_family),
                 sub: subLine(p.identifier?.value ? `<span class="rk-mono">${esc(p.identifier.value)}</span>` : '', esc(describe(p))),
-                main: has(p.outstanding_balance) ? amount('Outstanding', money(p.outstanding_balance)) : '',
+                main: head ? amount(headLabel(head), headFigure(head), { tone: head.favour ? 'is-favour' : '' }) : '',
                 gauge: paid ? meter(paid.part, { left: `<b>${share(paid.part)}</b> repaid`, right: `${money({ ...p.outstanding_balance, amount: paid.left })} left of ${money(p.initial_balance)}` }) : '',
                 facts: [
                     paid ? null : fact('Initial amount', has(p.initial_balance) ? money(p.initial_balance) : ''),
-                    fact('Next payment', has(p.next_payment_amount) ? money(p.next_payment_amount) : '', { sub: p.next_payment_date ? day(p.next_payment_date) : '' }),
+                    nextPayment(p.next_payment_amount, p.next_payment_date),
                     fact('Interest', pct(p.interest_rate), { sub: esc(p.interest_rate?.description || '') }),
                     fact('Term', term(p.begin_date, p.end_date), { sub: p.renovation_date ? `Renewal ${day(p.renovation_date)}` : p.end_date ? `Ends ${day(p.end_date)}` : '' }),
                     fact('Instalments', periods, { sub: p.pending_periods !== undefined && p.pending_periods !== null ? `${plural(Number(p.pending_periods), 'instalment', 'instalments')} left` : '' }),
@@ -1178,11 +1218,11 @@
                         <h2 class="frp-hero-title">${esc(nameOf(p, 'Card'))}</h2>
                         ${describe(p) ? `<p class="frp-hero-desc">${esc(describe(p))}</p>` : ''}
                         ${ledger([
-                            head ? fact(head.label, money(head.value), { main: true }) : null,
+                            head ? fact(headLabel(head, 'Money the bank owes you'), headFigure(head), { main: true, tone: head.favour ? 'is-favour' : '' }) : null,
                             use ? { meter: meter(use.part, { left: `<b>${share(use.part)}</b> of the limit in use`, tone: use.tone }) } : null,
                             fact('Limit', has(p.limit) ? money(p.limit) : ''),
                             head?.label !== 'Available' && has(p.available) ? fact('Available', money(p.available)) : null,
-                            fact('Next payment', has(p.payment_amount) ? money(p.payment_amount) : '', { sub: p.next_payment_date ? day(p.next_payment_date) : '' }),
+                            nextPayment(p.payment_amount, p.next_payment_date),
                             fact('Billing period', p.billing_period_start ? `${day(p.billing_period_start)} – ${day(p.billing_period_end)}` : ''),
                             fact('Expires', p.expiration_date ? day(p.expiration_date) : ''),
                         ])}

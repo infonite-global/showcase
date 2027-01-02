@@ -1,4 +1,4 @@
-const INFONITE_VERSION = "2026.12.2400";
+const INFONITE_VERSION = "2027.1.200";
 
 const DEFAULT_CONFIG_ITEM = {
     id: "default",
