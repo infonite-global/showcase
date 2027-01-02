@@ -619,7 +619,7 @@ function removeHero() {
     hero = null;
 }
 
-/** The header of the view the results opened on: Financial Rider's global position, Spain Public Administration's first record. */
+/** The header of the view the results opened on: Financial Rider's global position, Spain Public Administration's summary (under a product preset, its first record). */
 const VIEW_HEAD = '#dashboardContainer .rk-page > .rk-head';
 const titleOf = (head) => head?.querySelector('.rk-title')?.textContent.trim() || '';
 

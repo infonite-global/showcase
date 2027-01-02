@@ -462,9 +462,9 @@
                 <header class="rk-head">
                     <div class="min-w-0">
                         <span class="rk-eyebrow">Global position</span>
-                        <div class="frp-hello">
+                        <div class="rk-hello">
                             <h2 class="rk-title">${person ? `Hello, ${esc(titleCase(person.name))}` : 'Global position'}</h2>
-                            ${person ? `<button type="button" class="frp-view-profile" onclick="FRP.openProfile()"><span class="frp-view-profile-icon"><i class="fa-solid fa-id-card"></i></span><span>View profile</span><i class="fa-solid fa-arrow-right"></i></button>` : ''}
+                            ${person ? RK.profileButton('FRP.openProfile()') : ''}
                         </div>
                         <p class="rk-sub">${plural(banks.length, 'bank', 'banks')} connected in this session, and what each of them holds.</p>
                     </div>

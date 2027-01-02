@@ -717,6 +717,12 @@
             </button>`;
     }
 
+    /**
+     * The way to the person's profile beside a greeting («Hello, …»), inside a `.rk-hello`: a pill that
+     * asks to be pressed, because a reader rarely tries the avatar (`open` is the handler's code).
+     */
+    const profileButton = (open) => `<button type="button" class="rk-view-profile" onclick="${open}"><span class="rk-view-profile-icon"><i class="fa-solid fa-id-card"></i></span><span>View profile</span><i class="fa-solid fa-arrow-right"></i></button>`;
+
     /** An address in one line, the way the source split it. */
     function addressLine(address) {
         if (address.full_text) return address.full_text;
@@ -839,6 +845,6 @@
         // the session and its raw JSON
         messages, audit, highlightJson, showJson, closeJson, copyJson, isSessionGone, sessionGone,
         // the person
-        initials, identityBanner, personChip, showPhoto, addressLine, documentChip, openProfile, closeProfile, crumbs,
+        initials, identityBanner, personChip, profileButton, showPhoto, addressLine, documentChip, openProfile, closeProfile, crumbs,
     };
 })();

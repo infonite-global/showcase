@@ -14,8 +14,8 @@
 <link href="../../assets/vendor/fontawesome-free-6.4.0/css/all.min.css" rel="stylesheet">
 <link href="../../css/glass.css" rel="stylesheet">
 <link href="../../css/offline.css?v=1" rel="stylesheet">
-<link href="../../css/results-kit.css?v=7" rel="stylesheet">
-<link href="../../css/es-public-administration-records.css?v=5" rel="stylesheet">
+<link href="../../css/results-kit.css?v=8" rel="stylesheet">
+<link href="../../css/es-public-administration-records.css?v=6" rel="stylesheet">
 <link href="../../css/results-rail.css?v=4" rel="stylesheet">
 <!-- EXPERIMENT (home hero) from here: the customer's home in 3D from the Cadastre API — its stylesheet, and three.js
      for it (the import map). js/home-hero.js says how to remove it. -->
@@ -360,8 +360,8 @@
 <script src="../../js/nav-banner.js?v=11"></script>
 <script src="../../js/flows-manager.js?v=8"></script>
 <script src="../../js/es-public-administration-presets.js?v=3"></script>
-<script src="../../js/results-kit.js?v=11"></script>
-<script src="../../js/es-public-administration-records.js?v=5"></script>
+<script src="../../js/results-kit.js?v=12"></script>
+<script src="../../js/es-public-administration-records.js?v=6"></script>
 <script type="module" src="../../js/home-hero.js?v=26"></script> <!-- EXPERIMENT (home hero) -->
 <script src="../../js/session-launcher.js?v=2"></script>
 <script>
@@ -450,10 +450,10 @@
 
             if (window.currentResultData) {
                 renderSidebarMenu();
-                // the CIRBE view is drawn again once, when its report stops being awaited — not on every tick
+                // the CIRBE view, and the summary that shows its tile, are drawn again once, when the report stops being awaited — not on every tick
                 const isCirbeLoading = cirbeAwaited();
-                if (currentActiveCategory === 'credit_registry' && wasCirbeLoading && !isCirbeLoading) {
-                    switchDashboardView('credit_registry');
+                if (['credit_registry', 'summary'].includes(currentActiveCategory) && wasCirbeLoading && !isCirbeLoading) {
+                    switchDashboardView(currentActiveCategory);
                 }
                 wasCirbeLoading = isCirbeLoading;
             }
@@ -886,7 +886,11 @@
         return !!resultData?.consent;
     }
 
-    /** The rail's records. The person is not one of them: their profile is behind their chip, over every view. */
+    /**
+     * The rail's records. The summary a session opens on goes before them, and the person's profile
+     * after: it is no view of its own — it opens over the one on screen, from the rail, from their
+     * chip and from the summary's greeting.
+     */
     const MENU_MAPPING = [
         {
             id: 'work_life',
@@ -943,11 +947,30 @@
     /** Whether the CIRBE report is still on its way: the session waits for it and asked for it. */
     const cirbeAwaited = () => currentSessionData?.infonite_state?.status_code === 'WAITING' && requestedFeatures().includes('credit_registry_data');
 
-    /** The view a session opens on: its first record requested, or the audit when it has none. */
+    /**
+     * The records of the rail as the session stands: asked for or not, still on its way, and how many
+     * each holds. A product preset shows its own and nothing else. The summary reads it too
+     * (js/es-public-administration-records.js).
+     */
+    function sessionModules() {
+        const presetCategories = window.ES_PA_PRESET ? window.ES_PA_PRESET.categories : null;
+        const cirbePending = cirbeAwaited();
+        return MENU_MAPPING.filter(item => !presetCategories || presetCategories.includes(item.id)).map(item => {
+            const requested = isRequested(item);
+            const pending = item.id === 'credit_registry' && cirbePending;
+            const count = requested && !pending ? categoryCount(item.id, window.currentResultData) : null;
+            return { ...item, requested, pending, count };
+        });
+    }
+
+    /** Whether the session has a summary: it brought records, and no product preset narrows the page to one product. */
+    const hasSummary = () => hasResultData(window.currentResultData) && !window.ES_PA_PRESET;
+
+    /** The view a session opens on: its summary; under a product preset, its first record requested; the audit when no record came. */
     function getFirstActiveCategory() {
         if (!hasResultData(window.currentResultData)) return 'audit';
-        const presetCategories = window.ES_PA_PRESET ? window.ES_PA_PRESET.categories : null;
-        const first = MENU_MAPPING.find(item => (!presetCategories || presetCategories.includes(item.id)) && isRequested(item));
+        if (hasSummary()) return 'summary';
+        const first = sessionModules().find(item => item.requested);
         return first ? first.id : 'audit';
     }
 
@@ -977,19 +1000,13 @@
         if (!window.currentResultData) return;
         const container = document.getElementById('sidebarMenuContainer');
         if (!container) return;
-        // A product preset shows its own categories and nothing else
-        const presetCategories = window.ES_PA_PRESET ? window.ES_PA_PRESET.categories : null;
-        const cirbePending = cirbeAwaited();
         // the yearly details of a tax return are part of the Taxes view
         const onScreen = currentActiveCategory === 'yearly-tax-details' ? 'taxes' : currentActiveCategory;
 
-        const items = MENU_MAPPING.filter(item => !presetCategories || presetCategories.includes(item.id)).map(item => {
-            const requested = isRequested(item);
-            const pending = item.id === 'credit_registry' && cirbePending;
-            const count = requested && !pending ? categoryCount(item.id, window.currentResultData) : null;
-            return { ...item, requested, pending, count, active: item.id === onScreen };
-        });
-        const signature = JSON.stringify([onScreen, items.map(i => [i.id, i.requested, i.pending, i.count])]);
+        const items = sessionModules().map(item => ({ ...item, active: item.id === onScreen }));
+        const summary = hasSummary();
+        const person = InfoniteResults.isRecord(profileOf());
+        const signature = JSON.stringify([onScreen, summary, person, items.map(i => [i.id, i.requested, i.pending, i.count])]);
         if (signature === railSignature && container.childElementCount) return;
         railSignature = signature;
 
@@ -1002,9 +1019,16 @@
             return `<button type="button" onclick="switchDashboardView('${item.id}')" id="nav-${item.id}" class="${classes}"${item.pending ? ' title="The Credit Registry report is still on its way"' : ''}><i class="${item.icon}"></i><span>${item.name}</span>${mark}</button>`;
         }).join('');
 
+        // the person's profile: it also opens from their chip; here it is where a reader looks for it
+        const profile = person ? `
+            <span class="rk-rail-rule" aria-hidden="true"></span>
+            <button type="button" onclick="switchDashboardView('customer')" id="nav-customer" class="dashboard-nav-btn rk-rail-item" title="Opens over this view"><i class="fa-solid fa-id-card"></i><span>Personal profile</span><i class="fa-solid fa-arrow-up-right-from-square rk-rail-mark"></i></button>` : '';
+
         container.innerHTML = `
             <span class="rk-rail-label">Records</span>
+            ${summary ? `<button type="button" onclick="switchDashboardView('summary')" id="nav-summary" class="dashboard-nav-btn rk-rail-item${onScreen === 'summary' ? ' is-active' : ''}"><i class="fa-solid fa-table-cells-large"></i><span>Summary</span></button>` : ''}
             ${html}
+            ${profile}
             <span class="rk-rail-rule" aria-hidden="true"></span>
             <span class="rk-rail-label">Session</span>
             <button type="button" onclick="switchDashboardView('audit')" id="nav-audit" class="dashboard-nav-btn rk-rail-item${onScreen === 'audit' ? ' is-active' : ''}"><i class="fa-solid fa-shield-halved"></i><span>Consent &amp; Audit</span></button>`;
@@ -1071,9 +1095,9 @@
     }
     
     // --- Dashboard View Switching Logic ---
-    /** Draws a view: a record's (js/es-public-administration-records.js), or the session's own (the results kit's). */
+    /** Draws a view: the summary or a record's (js/es-public-administration-records.js), or the session's own (the results kit's). */
     async function switchDashboardView(categoryId) {
-        // The person is behind their chip: their profile opens over the view on screen
+        // The person's profile is no view: it opens over the one on screen
         if (categoryId === 'customer') return openProfile();
         currentActiveCategory = categoryId;
         renderSidebarMenu();

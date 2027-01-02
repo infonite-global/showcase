@@ -2,8 +2,8 @@
  * results-kit.css
  * The pieces every flow's results page draws the same way (js/results-kit.js): a page's head and
  * sections, a card, its facts and its statement, tags, bars, tables, the search over a long list,
- * the empty state, a document over the page, and the person — the chip with their name, the banner a
- * crossed identity raises and their profile. Titles and labels sit on the page's own ground; a card
+ * the empty state, a document over the page, and the person — the chip with their name, the pill
+ * beside a greeting that opens their profile, the banner a crossed identity raises and that profile. Titles and labels sit on the page's own ground; a card
  * holds one record, one list or one table, never another card. Amounts are set like a statement:
  * tabular figures, flush right, one size per role. Colours are the page's theme (--primary,
  * --primary-container, --primary-rgb). A flow's own stylesheet adds what is only its own.
@@ -22,6 +22,31 @@
 .rk-avatar.has-photo img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .rk-me .rk-avatar.has-photo { box-shadow: 0 0 0 2px var(--primary-container); }
 .rk-avatar-alert { position: absolute; right: -3px; top: -3px; width: 15px; height: 15px; border-radius: 9999px; background: #f59e0b; color: #fff; font-size: 8px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+
+/* ---- the greeting's way to the profile (`profileButton`): the avatar opens it too, but a reader
+   rarely tries the avatar. A pill in the theme's colour that breathes and catches the light now and
+   then, so it reads as something to press; whoever asks the system for less motion gets the pill alone ---- */
+.rk-hello { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.rk-view-profile { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 5px; border-radius: 9999px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.30); transition: transform 180ms, box-shadow 180ms;
+    animation: rk-profile-breathe 2.6s ease-out infinite; }
+.rk-view-profile-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 9999px; background: rgba(255, 255, 255, 0.22); font-size: 11px; }
+.rk-view-profile > .fa-arrow-right { font-size: 10px; transition: transform 180ms; }
+/* the glint that crosses it */
+.rk-view-profile::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.38) 50%, transparent 70%); transform: translateX(-120%); animation: rk-profile-glint 4.2s ease-in-out 1s infinite; }
+.rk-view-profile:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(var(--primary-rgb), 0.38); animation-play-state: paused; }
+.rk-view-profile:hover > .fa-arrow-right { transform: translateX(3px); }
+.rk-view-profile:active { transform: scale(0.97); }
+.rk-view-profile:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@keyframes rk-profile-breathe {
+    0% { box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.30), 0 0 0 0 rgba(var(--primary-rgb), 0.45); }
+    70%, 100% { box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.30), 0 0 0 10px rgba(var(--primary-rgb), 0); }
+}
+@keyframes rk-profile-glint { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) {
+    .rk-view-profile, .rk-view-profile::before { animation: none; }
+    .rk-view-profile::before { display: none; }
+}
 
 /* ---- the banner a crossed identity raises on every screen ---- */
 .rk-identity { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 18px; background: #fffbeb; border: 1px solid #fcd34d; box-shadow: 0 6px 18px rgba(245, 158, 11, 0.12); }

@@ -3,12 +3,14 @@
  * A Spain Public Administration session's records, drawn the way every flow's results are: the view's
  * head on the page's own ground, then one card per record — never a card inside a card — built with
  * the results kit (js/results-kit.js). Social Security, the driver and their vehicles, the tax returns,
- * the Banco de España's credit registry, education and properties. The person's profile and the
- * session's own view (consent and audit) are the kit's.
+ * the Banco de España's credit registry, education and properties — and, before them all, the summary
+ * a session opens on: the person and what each module returned, on one page. The person's profile and
+ * the session's own view (consent and audit) are the kit's.
  *
  * Every figure is one an administration returned; nothing here adds amounts up. It reads the results
- * page's state (window.currentResultData) and its helpers for documents (openAttachment,
- * getAttachmentMeta, driverPhotoAttachment, fetchDriverPhotoUrl). Styles:
+ * page's state (window.currentResultData), what it knows of the session's modules (sessionModules)
+ * and its helpers for documents (openAttachment, getAttachmentMeta, driverPhotoAttachment,
+ * fetchDriverPhotoUrl). Styles:
  * css/es-public-administration-records.css over css/results-kit.css.
  */
 (function () {
@@ -86,9 +88,9 @@
      * A document the source signed: a short name and one short line — until when it is valid,
      * whether its signature checks out, its date, or that its CSV code can check it. Its full name
      * and that code (long, and read only to check the document at the source) are in the tooltip.
-     * It opens over the page.
+     * It opens over the page. `name` replaces its short name where several of a kind sit together.
      */
-    function documentButton(file) {
+    function documentButton(file, name = '') {
         const kind = window.getAttachmentMeta ? window.getAttachmentMeta(file.sub_family) : { name: 'Document', icon: 'fa-file', color: 'slate' };
         const meta = isRecord(file.metadata) ? file.metadata : {};
         const verified = meta['signature-verified'] === true;
@@ -98,7 +100,7 @@
         return `
             <button type="button" class="espa-doc" title="${esc(tip)}" onclick="event.stopPropagation(); openAttachment(this, ${esc(JSON.stringify(String(file.id)))})">
                 <span class="espa-doc-icon is-${esc(kind.color)}"><i class="fa-solid ${esc(kind.icon)}"></i></span>
-                <span class="espa-doc-text"><b>${esc(DOCUMENT_NAMES[file.sub_family] || kind.name)}</b><small>${detail}</small></span>
+                <span class="espa-doc-text"><b>${esc(name || DOCUMENT_NAMES[file.sub_family] || kind.name)}</b><small>${detail}</small></span>
                 <i class="fa-solid fa-up-right-from-square espa-doc-go"></i>
             </button>`;
     }
@@ -201,13 +203,16 @@
         });
     }
 
+    /** Whether a period of the work life is not a job: paid vacations not taken, a benefit. */
+    const isSpecialRelation = (rel) => rel.assimilated === true || rel.work_type === 'vacations' || rel.work_type === 'unemployment_benefits';
+
     /**
      * A work relation on the timeline. A period that is not a job — paid vacations not taken, a
      * benefit — is drawn apart (hatched, dashed, in amber, and said in words), so it never reads as an
      * employer. The tags sit over the name, where they always are, however long the name is.
      */
     function relationItem(rel, index) {
-        const special = rel.assimilated === true || rel.work_type === 'vacations' || rel.work_type === 'unemployment_benefits';
+        const special = isSpecialRelation(rel);
         const active = !rel.activity_end;
         const kind = workType(rel.work_type);
         const days = countOf(rel.social_security_days);
@@ -409,14 +414,23 @@
     /** What the registry flags on a vehicle, as the vocabulary names it. */
     const vehicleFlag = (code) => ({ code, ...((window.INFONITE_ENUMS?.VEHICLE_INCIDENT_FLAGS || {})[code] || { label: titleCase(String(code).replace(/_/g, ' ')), icon: 'fa-flag', text: '' }) });
 
+    /** Whether the registry holds anything against a vehicle: incidents, or a flag. */
+    const hasIncidents = (veh) => veh.simple_vehicle_report?.has_incidents === true || listOf(veh.simple_vehicle_report?.flags).length > 0;
+
+    /** What a vehicle goes by: its make and model, the make said once. */
+    function vehicleName(veh) {
+        const make = typeof veh.make === 'string' ? veh.make.trim() : '';
+        const model = typeof veh.model === 'string' ? veh.model.trim() : '';
+        return model && make && !model.toUpperCase().startsWith(make.toUpperCase()) ? `${make} ${model}` : model || make || 'Vehicle';
+    }
+
     /** A vehicle: make and model, its plate and environmental label, its figures, and what the registry holds against it. */
     function vehicleCard(veh, index) {
         const report = isRecord(veh.simple_vehicle_report) ? veh.simple_vehicle_report : null;
         const flags = listOf(report?.flags).filter(flag => typeof flag === 'string').map(vehicleFlag);
-        const alert = report?.has_incidents === true || flags.length > 0;
+        const alert = hasIncidents(veh);
         const make = typeof veh.make === 'string' ? veh.make.trim() : '';
-        const model = typeof veh.model === 'string' ? veh.model.trim() : '';
-        const title = model && make && !model.toUpperCase().startsWith(make.toUpperCase()) ? `${make} ${model}` : model || make || 'Vehicle';
+        const title = vehicleName(veh);
         const slug = make.toLowerCase().replace(/[^a-z0-9]/g, '');
         const logo = slug
             ? `<img src="https://cdn.simpleicons.org/${slug}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'), { className: 'fa-solid fa-car-side' }))">`
@@ -472,7 +486,7 @@
         const vehicles = listOf(family.vehicles).filter(isRecord);
         if (!driver && !vehicles.length) return page('driver', empty(VIEWS.driver.icon, 'Nothing returned', 'The DGT returned no driver record and no vehicle for this person.'));
         index('espaVehicles', vehicles, vehicleText);
-        const alerts = vehicles.filter(veh => veh.simple_vehicle_report?.has_incidents === true || listOf(veh.simple_vehicle_report?.flags).length).length;
+        const alerts = vehicles.filter(hasIncidents).length;
         const movements = listOf(driver?.point_movements).filter(isRecord);
         return page('driver',
             driver ? safely(driverHero, [driver], () => broken('The driving licence')) : '',
@@ -745,9 +759,14 @@
             </section>`;
     }
 
-    function renderCirbe() {
+    /** The Banco de España's report, when the session brought one. */
+    function reportOf() {
         const registry = data().credit?.registry;
-        const report = Array.isArray(registry) ? registry.find(isRecord) : isRecord(registry) ? registry : null;
+        return Array.isArray(registry) ? registry.find(isRecord) || null : isRecord(registry) ? registry : null;
+    }
+
+    function renderCirbe() {
+        const report = reportOf();
         if (!report) return cirbeUnavailable();
         const operations = listOf(report.operations).filter(isRecord);
         index('espaOperations', operations, op => [op.entity_name, op.entity_code, cirbe(CIRBE_PRODUCT, op.product_type, op.product_type_code), cirbe(CIRBE_ROLE, op.intervention_nature, op.intervention_nature_code), cirbe(CIRBE_MATURITY, op.maturity_type, op.maturity_type_code), op.operation_code, ...R.spellings(op.total_drawn), ...R.spellings(op.risk_available)].filter(Boolean).join(' '));
@@ -956,9 +975,11 @@
             ...listOf(prop.owners).flatMap(owner => [owner?.name, owner?.identifier])].filter(Boolean).join(' ');
     }
 
+    /** Every property on record, whichever country's list it came in. */
+    const propertiesOf = () => (isRecord(data().properties) ? Object.values(data().properties) : []).flatMap(list => listOf(list)).filter(isRecord);
+
     function renderProperties() {
-        const families = isRecord(data().properties) ? Object.values(data().properties) : [];
-        const entries = families.flatMap(list => listOf(list)).filter(isRecord);
+        const entries = propertiesOf();
         if (!entries.length) return page('properties', empty(VIEWS.properties.icon, 'No properties', 'No real estate is registered in the person\'s name.'));
         index('espaProperties', entries, propertyText);
         return page('properties', section('fa-solid fa-house', 'Properties', `<span id="espaPropertiesCount">${entries.length}</span>`,
@@ -966,15 +987,443 @@
             entries.length > 3 ? searchBox({ target: 'espaProperties', placeholder: 'Search properties', label: 'Search the properties', title: 'Address, cadastral reference, type, use or owner — every word must match; quotes keep a phrase together' }) : ''));
     }
 
+    // ---------------------------------------------------------------- the summary: the session on one page
+
+    /*
+     * The view a session opens on. Who the person is — their name, the DGT's photograph when the
+     * session brought one, their documents and their address — and, for each module the session asked
+     * for, the figure that module is read by: a tile that leads to its own view, which holds the rest.
+     * Then what is worth a look, the dates on record across every administration, and the documents
+     * they issued. Nothing here is worked out: every figure and every date is one an administration
+     * returned, said once more in a smaller place.
+     */
+
+    /** The session's modules as the rail shows them (the page's `sessionModules`): asked for or not, still on its way. */
+    const modulesOf = () => (typeof window.sessionModules === 'function' ? listOf(window.sessionModules()).filter(isRecord) : []);
+
+    /** A date a source gave, as a plain day («2027-07-07»), or nothing when it gave none. */
+    const dayOf = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
+
+    /**
+     * What each module says in its tile: the figure it is read by, the words under it, and a few rows
+     * of what else the source said. Nothing (`null`) when the administration returned no record.
+     */
+    const DIGESTS = {
+        work_life() {
+            const employment = isRecord(data().employment) ? data().employment : {};
+            const labor = isRecord(employment.labor_check) ? employment.labor_check : null;
+            const pensions = listOf(employment.pensions).filter(isRecord);
+            if (!labor && !pensions.length) return null;
+            const jobs = listOf(labor?.work_relations_history).filter(rel => isRecord(rel) && !isSpecialRelation(rel));
+            const current = jobs.filter(rel => !rel.activity_end);
+            const last = jobs.filter(rel => dayOf(rel.activity_end)).sort((a, b) => b.activity_end.localeCompare(a.activity_end))[0];
+            const days = labor ? countOf(labor.social_security_days) : null;
+            const floor = isRecord(labor?.income_floor) && labor.income_floor.status === 'computed' && has(labor.income_floor.monthly_floor) ? labor.income_floor.monthly_floor : null;
+            const only = pensions.length === 1 && isRecord(pensions[0].amounts) && has(pensions[0].amounts.total) ? pensions[0].amounts.total : null;
+            const employer = (rel) => rel.name || workType(rel.work_type).label;
+            return {
+                tags: !labor ? '' : labor.currently_active === true ? tag('Currently working', 'is-ok') : labor.currently_active === false ? tag('Not working', 'is-quiet') : tag('Activity unknown', 'is-warn'),
+                figure: days !== null ? qty(days) : String(pensions.length),
+                label: days !== null ? `days counted · ${esc(humanDays(days))}` : pensions.length === 1 ? 'state pension' : 'state pensions',
+                rows: [
+                    current.length ? fact('Working at', `${esc(employer(current[0]))}${current.length > 1 ? ` <em>+${current.length - 1}</em>` : ''}`, { hint: current.map(employer).join(' · ') }) : null,
+                    current.length === 1 && dayOf(current[0].activity_start) ? fact('Since', day(current[0].activity_start)) : null,
+                    !current.length && last ? fact('Last employment', esc(employer(last)), { hint: employer(last) }) : null,
+                    !current.length && last ? fact('Ended', day(last.activity_end)) : null,
+                    floor ? fact('Income floor, net', `≥ ${money(floor)} a month`, { tone: 'is-positive' }) : null,
+                    days !== null && pensions.length ? fact(pensions.length === 1 ? 'State pension' : 'State pensions', only ? `${money(only)} gross` : String(pensions.length)) : null,
+                ],
+            };
+        },
+        driver() {
+            const family = isRecord(data().driver) ? data().driver : {};
+            const driver = isRecord(family.data) ? family.data : null;
+            const vehicles = listOf(family.vehicles).filter(isRecord);
+            if (!driver && !vehicles.length) return null;
+            const licences = listOf(driver?.licences).filter(isRecord);
+            const until = licences.map(lic => dayOf(lic.expires)).filter(Boolean).sort().pop();
+            const points = countOf(driver?.point_balance);
+            const alerts = vehicles.filter(hasIncidents).length;
+            const categories = licences.map(lic => {
+                const expired = Boolean(dayOf(lic.expires) && dayOf(lic.expires) < today());
+                return `<span class="espa-tile-cat${expired ? ' is-expired' : ''}" title="${esc(dayOf(lic.expires) ? `${expired ? 'Expired' : 'Until'} ${day(lic.expires)}` : 'No expiry')}">${esc(lic.category || '?')}</span>`;
+            }).join('');
+            const one = vehicles.length === 1 ? [vehicleName(vehicles[0]), vehicles[0].license_plate].filter(Boolean).join(' · ') : '';
+            return {
+                tags: alerts ? tag(plural(alerts, 'vehicle with incidents', 'vehicles with incidents'), 'is-bad') : '',
+                figure: points !== null ? String(points) : String(vehicles.length),
+                label: points !== null ? 'points on the driving licence' : vehicles.length === 1 ? 'vehicle registered' : 'vehicles registered',
+                rows: [
+                    fact('Licences', categories),
+                    fact('Valid until', until ? day(until) : ''),
+                    points !== null ? fact('Vehicles', one ? esc(one) : vehicles.length ? String(vehicles.length) : 'None', { hint: one }) : null,
+                ],
+            };
+        },
+        taxes() {
+            const order = taxesOf().map((tax, i) => ({ tax, year: yearOf(tax, i) })).sort((a, b) => String(b.tax.fiscal_year_start || '').localeCompare(String(a.tax.fiscal_year_start || '')));
+            if (!order.length) return null;
+            const { tax, year } = order[0];
+            const result = resultOf(tax);
+            return {
+                tags: statusTag(tax.status),
+                figure: result ? result.text : esc(year),
+                money: Boolean(result),
+                tone: result ? result.tone : '',
+                label: result ? `${esc(result.label.toLowerCase())} · fiscal year ${esc(year)}` : 'the latest fiscal year',
+                rows: [
+                    fact('Taxable base', has(tax.taxable_base) ? money(tax.taxable_base) : ''),
+                    fact('Tax paid or withheld', has(tax.total_tax_paid) ? money(tax.total_tax_paid) : ''),
+                    fact('Fiscal years', order.length > 1 ? esc(order.map(entry => entry.year).reverse().join(' · ')) : ''),
+                ],
+            };
+        },
+        credit_registry() {
+            const report = reportOf();
+            if (!report) return null;
+            const operations = listOf(report.operations).filter(isRecord);
+            const entities = new Set(operations.map(op => `${op.entity_code || ''}|${op.entity_name || ''}`)).size;
+            const month = /^(\d{2})-(\d{4})$/.exec(String(report.report_month || ''));
+            const overdue = has(report.total_overdue) ? Number(report.total_overdue.amount) : 0;
+            const arrears = has(report.total_arrears) ? Number(report.total_arrears.amount) : 0;
+            const signed = listOf(report.attachments).some(file => isRecord(file) && file.metadata?.['signature-verified'] === true);
+            return {
+                // one tag a tile: what is overdue comes before the signature, which the report's own document says below
+                tags: overdue > 0 || arrears > 0 ? tag('overdue amounts', 'is-bad') : signed ? tag('<i class="fa-solid fa-signature"></i>&nbsp;signature verified', 'is-ok') : '',
+                figure: money(report.total_drawn),
+                money: true,
+                label: `drawn${month ? ` · report of ${day(`${month[2]}-${month[1]}-01`, { month: true })}` : ''}`,
+                rows: [
+                    fact('Available', has(report.total_risk_available) ? money(report.total_risk_available) : ''),
+                    fact('Overdue', has(report.total_overdue) ? money(report.total_overdue) : '', { tone: overdue > 0 ? 'is-negative' : '' }),
+                    arrears > 0 ? fact('Arrears and interest', money(report.total_arrears), { tone: 'is-negative' }) : null,
+                    fact('Operations', operations.length ? `${operations.length} · ${plural(entities, 'entity', 'entities')}` : 'None'),
+                ],
+            };
+        },
+        academic() {
+            const academic = isRecord(data().academic) ? data().academic : {};
+            const degrees = [...listOf(academic.higher_education_degrees), ...listOf(academic.secondary_education)].filter(isRecord)
+                .map(degree => ({ degree, year: yearIn(degree.end_date) || yearIn(degree.issue_date) }))
+                .sort((a, b) => b.year.localeCompare(a.year));
+            if (!degrees.length) return null;
+            return {
+                figure: String(degrees.length),
+                label: degrees.length === 1 ? 'qualification on record' : 'qualifications on record',
+                rows: [
+                    ...degrees.slice(0, 3).map(({ degree, year }) => fact(esc(year) || 'No date', esc(degree.qualification_name || 'Qualification'), { hint: degree.qualification_name || '' })),
+                    degrees.length > 3 ? fact('And', `${degrees.length - 3} more`) : null,
+                ],
+            };
+        },
+        properties() {
+            const entries = propertiesOf();
+            if (!entries.length) return null;
+            return {
+                figure: String(entries.length),
+                label: entries.length === 1 ? 'property, with its assessed value' : 'properties, with their assessed value',
+                rows: [
+                    ...entries.slice(0, 3).map(prop => fact(esc(prop.address || 'Unknown address'), has(prop.assessed_value) ? money(prop.assessed_value) : 'No value', { long: true, hint: prop.address || '' })),
+                    entries.length > 3 ? fact('And', `${entries.length - 3} more`) : null,
+                ],
+            };
+        },
+    };
+
+    /** What a tile says when its module was asked for and nothing came. */
+    const NOTHING = {
+        work_life: 'The Seguridad Social returned no labour record and no pension.',
+        driver: 'The DGT returned no driver record and no vehicle.',
+        taxes: 'The Agencia Tributaria returned no personal income tax return.',
+        credit_registry: 'The report was not obtained in this session. That says nothing about the debts the person may have.',
+        academic: 'No official degree or certificate is on record.',
+        properties: 'No real estate is registered in the name of the person.',
+    };
+
+    /** A tile's rows: label and value on one line; `long` when the label is the part that may be cut (an address). */
+    function tileRows(rows) {
+        const shown = rows.filter(Boolean);
+        if (!shown.length) return '';
+        return `<dl class="espa-tile-rows">${shown.map(item => `
+            <div class="${item.long ? 'is-long' : ''}"><dt${item.long && item.hint ? ` title="${esc(item.hint)}"` : ''}>${item.label}</dt><dd class="${item.tone || ''}"${!item.long && item.hint ? ` title="${esc(item.hint)}"` : ''}>${item.value}</dd></div>`).join('')}</dl>`;
+    }
+
+    /**
+     * How wide each tile is, in sixths of the row, so that no row of the grid is left with a hole:
+     * three to a row, two to a row when that fills it better, one alone across it.
+     */
+    const tileSpans = (n) => (n === 1 ? [6] : n === 2 || n === 4 ? Array(n).fill(3) : n % 3 === 2 ? [...Array(n - 2).fill(2), 3, 3] : n % 3 === 1 ? [...Array(n - 4).fill(2), 3, 3, 3, 3] : Array(n).fill(2));
+
+    /** A module of the session, as a tile: its name, where it stands, its figure and a few rows. The whole tile leads to its view. */
+    function tile(module, span = 2) {
+        const view = VIEWS[module.id];
+        if (!view) return '';
+        let tags = '';
+        let body = '';
+        let quiet = false;
+        if (module.pending) {
+            tags = tag('<i class="fa-solid fa-circle-notch fa-spin"></i>&nbsp;on its way', 'is-warn');
+            body = '<p class="espa-tile-note">The Banco de España is preparing the report. This tile draws it as soon as the session receives it.</p>';
+        } else {
+            const digest = safely(DIGESTS[module.id], [], () => undefined);
+            if (digest === undefined) {
+                tags = tag('not drawn', 'is-warn');
+                body = '<p class="espa-tile-note">It came in a shape this summary does not draw. Its own view shows what it can.</p>';
+            } else if (!digest) {
+                quiet = true;
+                tags = module.id === 'credit_registry' ? tag('not obtained', 'is-warn') : tag('nothing returned', 'is-quiet');
+                body = `<p class="espa-tile-note">${esc(NOTHING[module.id])}</p>`;
+            } else {
+                tags = digest.tags || '';
+                body = `
+                    <div class="espa-tile-figure${digest.money ? ' is-money' : ''}"><b class="${digest.tone || ''}">${digest.figure}</b><span>${digest.label}</span></div>
+                    ${tileRows(digest.rows)}`;
+            }
+        }
+        return `
+            <article class="rk-card is-link espa-tile${quiet ? ' is-quiet' : ''}" style="--span: ${span}" role="link" tabindex="0" onclick="switchDashboardView('${module.id}')" onkeydown="if (event.key === 'Enter') this.click()">
+                <header class="espa-tile-head">
+                    <span class="espa-tile-icon"><i class="${view.icon}"></i></span>
+                    <div class="espa-tile-id">
+                        <div class="rk-card-tags">${tags}</div>
+                        <h3>${esc(module.name || view.title)}</h3>
+                    </div>
+                    <i class="fa-solid fa-arrow-right espa-tile-go"></i>
+                </header>
+                <div class="espa-tile-body">${body}</div>
+            </article>`;
+    }
+
+    /** The view a message of the session is about, from where it points inside the data. */
+    const MESSAGE_VIEWS = { customer: 'customer', employment: 'work_life', driver: 'driver', tax: 'taxes', credit: 'credit_registry', academic: 'academic', properties: 'properties' };
+    const MESSAGE_TONES = { error: ['is-bad', 'fa-circle-xmark'], warning: ['is-warn', 'fa-triangle-exclamation'], flag: ['is-warn', 'fa-flag'] };
+    const CLAVE_MESSAGES = ['clave_level_insufficient', 'clave_not_registered', 'clave_access_unavailable'];
+
+    /**
+     * What is worth a look before anything else, each with the view that tells it in full: what the
+     * session says about itself, and what the administrations hold against a vehicle, a licence, a
+     * document or a credit. The crossed identity is not here: its banner is over every view.
+     */
+    function watchList(modules) {
+        const list = [];
+        const add = (tone, icon, title, text, view) => list.push({ tone, icon, title, text, view });
+        const said = listOf(results().messages).filter(isRecord);
+        said.filter(message => !['crossed_identity', 'profile_identity_mismatch'].includes(message.message_id)).forEach(message => {
+            const [tone, icon] = MESSAGE_TONES[message.type] || ['', 'fa-circle-info'];
+            add(tone, icon, esc(message.message || message.message_id || 'A message of the session'), esc([message.type, message.message_id].filter(Boolean).join(' · ')), MESSAGE_VIEWS[listOf(message.location)[1]] || 'audit');
+        });
+        const report = reportOf();
+        const cirbe = modules.find(module => module.id === 'credit_registry');
+        if (!report && cirbe?.requested && !cirbe.pending && !said.some(message => CLAVE_MESSAGES.includes(message.message_id))) {
+            add('is-warn', 'fa-money-check-dollar', 'The Credit Registry report was not obtained', 'That does not mean the person has no debts: the report did not come in this session.', 'credit_registry');
+        }
+        if (report) {
+            const overdue = has(report.total_overdue) && Number(report.total_overdue.amount) > 0 ? `${money(report.total_overdue)} overdue` : '';
+            const arrears = has(report.total_arrears) && Number(report.total_arrears.amount) > 0 ? `${money(report.total_arrears)} in arrears and interest` : '';
+            if (overdue || arrears) add('is-bad', 'fa-triangle-exclamation', 'Overdue amounts in the Credit Registry', [overdue, arrears].filter(Boolean).join(' · '), 'credit_registry');
+        }
+        listOf(data().driver?.vehicles).filter(isRecord).forEach(veh => {
+            const lapsed = dayOf(veh.inspection_expiry_date) && dayOf(veh.inspection_expiry_date) < today();
+            const uninsured = isRecord(veh.insurance) && veh.insurance.is_active === false;
+            const held = [
+                hasIncidents(veh) ? 'incidents on record' : '',
+                uninsured ? 'no active insurance on record' : '',
+                lapsed ? `inspection (ITV) expired on ${day(veh.inspection_expiry_date)}` : veh.inspection_pending === true ? 'inspection (ITV) pending' : '',
+            ].filter(Boolean);
+            if (!held.length) return;
+            const serious = hasIncidents(veh) || uninsured || lapsed;
+            add(serious ? 'is-bad' : 'is-warn', 'fa-car-burst', esc([vehicleName(veh), veh.license_plate].filter(Boolean).join(' · ')), esc(held.join(' · ')), 'driver');
+        });
+        const expired = listOf(data().driver?.data?.licences).filter(lic => isRecord(lic) && dayOf(lic.expires) && dayOf(lic.expires) < today());
+        if (expired.length) add('is-warn', 'fa-id-card', `${plural(expired.length, 'licence category', 'licence categories')} expired`, esc(expired.map(lic => `${lic.category || '?'}, since ${day(lic.expires)}`).join(' · ')), 'driver');
+        const papers = listOf(data().customer?.profile?.identification_numbers).filter(id => isRecord(id) && dayOf(id.valid_until) && dayOf(id.valid_until) < today());
+        if (papers.length) add('is-warn', 'fa-address-card', `${plural(papers.length, 'identity document', 'identity documents')} expired`, esc(papers.map(id => `${String(id.type || '').split(':').pop().toUpperCase()}, since ${day(id.valid_until)}`).join(' · ')), 'customer');
+        return list;
+    }
+
+    /** What a view goes by where the summary points at it. */
+    const viewName = (view, modules) => modules.find(module => module.id === view)?.name || (view === 'customer' ? 'Personal profile' : view === 'audit' ? 'Consent & Audit' : VIEWS[view]?.title || '');
+
+    const watchRow = (item, modules) => `
+        <button type="button" class="espa-watch ${item.tone}" onclick="switchDashboardView('${item.view}')">
+            <span class="espa-watch-icon"><i class="fa-solid ${item.icon}"></i></span>
+            <span class="espa-watch-text"><b>${item.title}</b>${item.text ? `<small>${item.text}</small>` : ''}</span>
+            <span class="espa-watch-where">${esc(viewName(item.view, modules))}<i class="fa-solid fa-chevron-right"></i></span>
+        </button>`;
+
+    /**
+     * The dates the administrations hold about the person, whichever of them gave each: what is still
+     * ahead (an inspection, a licence's expiry), then what is on record, newest first. A date, what
+     * happened on it and the view that tells it in full.
+     */
+    function datesOf() {
+        const list = [];
+        const add = (value, icon, title, text, view, tone = '') => {
+            const date = dayOf(value);
+            if (date) list.push({ date, icon, title, text, view, tone });
+        };
+        const person = isRecord(data().customer?.profile) ? data().customer.profile : null;
+        if (person) {
+            add(person.birth_date, 'fa-cake-candles', 'Born', '', 'customer');
+            listOf(person.identification_numbers).filter(isRecord).forEach(id => {
+                const past = dayOf(id.valid_until) && dayOf(id.valid_until) < today();
+                add(id.valid_until, 'fa-address-card', `${esc(String(id.type || '').split(':').pop().toUpperCase())} ${past ? 'expired' : 'valid until'}`, esc(id.value || ''), 'customer', past ? 'is-bad' : '');
+            });
+        }
+        const employment = isRecord(data().employment) ? data().employment : {};
+        const jobs = listOf(employment.labor_check?.work_relations_history).filter(rel => isRecord(rel) && !isSpecialRelation(rel));
+        const first = jobs.filter(rel => dayOf(rel.activity_start)).sort((a, b) => a.activity_start.localeCompare(b.activity_start))[0];
+        const current = jobs.filter(rel => !rel.activity_end && rel !== first);
+        const last = jobs.filter(rel => dayOf(rel.activity_end)).sort((a, b) => b.activity_end.localeCompare(a.activity_end))[0];
+        if (first) add(first.activity_start, 'fa-flag', 'First registered with the Seguridad Social', esc(first.name || ''), 'work_life');
+        current.slice(0, 3).forEach(rel => add(rel.activity_start, 'fa-briefcase', `Started at ${esc(rel.name || workType(rel.work_type).label)}`, 'Current employment', 'work_life'));
+        if (last && !jobs.some(rel => !rel.activity_end)) add(last.activity_end, 'fa-briefcase', 'Last employment ended', esc(last.name || ''), 'work_life');
+        listOf(employment.pensions).filter(isRecord).forEach(pension => add(pension.start_date, 'fa-piggy-bank', esc(pension.product_alias || pension.product_name || 'State pension'), 'State pension, since this day', 'work_life'));
+        const family = isRecord(data().driver) ? data().driver : {};
+        listOf(family.data?.licences).filter(isRecord).forEach(lic => {
+            const past = dayOf(lic.expires) && dayOf(lic.expires) < today();
+            add(lic.date, 'fa-id-card', `Licence ${esc(lic.category || '?')} obtained`, '', 'driver');
+            add(lic.expires, 'fa-id-card', `Licence ${esc(lic.category || '?')} ${past ? 'expired' : 'valid until'}`, '', 'driver', past ? 'is-bad' : '');
+        });
+        const movement = listOf(family.data?.point_movements).filter(mov => isRecord(mov) && dayOf(mov.date) && Number.isFinite(Number(mov.points_delta))).sort((a, b) => b.date.localeCompare(a.date))[0];
+        if (movement) {
+            const delta = Number(movement.points_delta);
+            add(movement.date, 'fa-star-half-stroke', `Licence points: ${delta > 0 ? '+' : delta < 0 ? '−' : ''}${Math.abs(delta)}`, esc(movement.description || ''), 'driver');
+        }
+        listOf(family.vehicles).filter(isRecord).forEach(veh => {
+            const name = [vehicleName(veh), veh.license_plate].filter(Boolean).join(' · ');
+            const past = dayOf(veh.inspection_expiry_date) && dayOf(veh.inspection_expiry_date) < today();
+            add(veh.registration_date, 'fa-car', `${esc(vehicleName(veh))} registered`, esc(veh.license_plate || ''), 'driver');
+            add(veh.inspection_expiry_date, 'fa-screwdriver-wrench', `Inspection (ITV) ${past ? 'expired' : 'valid until'}`, esc(name), 'driver', past ? 'is-bad' : '');
+        });
+        const academic = isRecord(data().academic) ? data().academic : {};
+        [...listOf(academic.higher_education_degrees), ...listOf(academic.secondary_education)].filter(isRecord).forEach(degree => {
+            add(degree.end_date || degree.issue_date, 'fa-graduation-cap', esc(degree.qualification_name || 'Qualification'), esc(degree.institution_name || ''), 'academic');
+        });
+        return list.sort((a, b) => b.date.localeCompare(a.date));
+    }
+
+    /** How many dates the summary shows before the rest waits behind its button. */
+    const DATES_SHOWN = 8;
+
+    function datesCard(dates) {
+        const ahead = dates.filter(item => item.date > today()).length;
+        const rest = dates.length - DATES_SHOWN;
+        const rowOf = (item, i) => `
+            ${ahead && i === ahead ? `<div class="espa-date-now${i >= DATES_SHOWN ? ' is-more' : ''}"><span>Today</span></div>` : ''}
+            <button type="button" class="espa-date${item.date > today() ? ' is-ahead' : ''}${item.tone ? ` ${item.tone}` : ''}${i >= DATES_SHOWN ? ' is-more' : ''}" onclick="switchDashboardView('${item.view}')">
+                <span class="espa-date-day">${day(item.date)}</span>
+                <span class="espa-date-dot"><i class="fa-solid ${item.icon}"></i></span>
+                <span class="espa-date-text"><b>${item.title}</b>${item.text ? `<small>${item.text}</small>` : ''}</span>
+                <i class="fa-solid fa-chevron-right espa-date-go"></i>
+            </button>`;
+        return `
+            <div class="rk-card espa-rows espa-dates${rest > 0 ? ' is-short' : ''}">
+                ${dates.map(rowOf).join('')}
+                ${rest > 0 ? `<button type="button" class="espa-dates-more" onclick="ESPA.allDates(this)"><i class="fa-solid fa-chevron-down"></i>Show ${plural(rest, 'earlier date', 'earlier dates')}</button>` : ''}
+            </div>`;
+    }
+
+    /** Shows every date of the summary: the button that asked for them goes. */
+    function allDates(button) {
+        button.closest('.espa-dates')?.classList.remove('is-short');
+        button.remove();
+    }
+
+    const PHOTO = 'attachment:person-certified-photo';
+
+    /**
+     * Every document an administration signed in this session, in one place: the Social Security's
+     * reports, each tax return by its year, the credit registry's, and any other the results carry.
+     * The DGT's photograph is not one of them: it is the person's picture.
+     */
+    function documentsOf() {
+        const seen = new Set();
+        const list = [];
+        const add = (file, name = '') => {
+            if (!isRecord(file) || !file.id || file.sub_family === PHOTO || seen.has(String(file.id))) return;
+            seen.add(String(file.id));
+            list.push({ file, name });
+        };
+        listOf(data().employment?.labor_check?.attachments).forEach(file => add(file));
+        taxesOf().forEach((tax, i) => listOf(tax.attachments).forEach(file => add(file, `${DOCUMENT_NAMES[file?.sub_family] || 'Document'} · ${yearOf(tax, i)}`)));
+        listOf(reportOf()?.attachments).forEach(file => add(file));
+        const walk = (value, depth) => {
+            if (!value || typeof value !== 'object' || depth > 6) return;
+            if (Array.isArray(value)) return value.forEach(item => walk(item, depth + 1));
+            if (value.product === 'attachment') add(value);
+            else Object.values(value).forEach(item => walk(item, depth + 1));
+        };
+        walk(data(), 0);
+        return list;
+    }
+
+    /** The summary's head: the person's picture, a greeting and the way to their profile, their documents and where they live. */
+    function summaryHead(person) {
+        const connections = isRecord(results().connections) ? results().connections : {};
+        const sources = new Set(Object.values(connections).map(String)).size;
+        const name = person ? titleCase(person.name || '') : '';
+        const flagged = listOf(results().messages).some(message => message?.message_id === 'crossed_identity');
+        const ids = person ? listOf(person.identification_numbers).filter(id => isRecord(id) && id.value) : [];
+        const address = person ? listOf(person.addresses).filter(isRecord)[0] : null;
+        const line = address ? R.addressLine(address) : '';
+        const born = person && dayOf(person.birth_date) ? `<div class="rk-doc"><span>Born</span><b class="espa-cover-born">${day(person.birth_date)}</b></div>` : '';
+        return `
+            <header class="rk-head espa-cover">
+                ${person
+                    ? `<button type="button" class="rk-avatar lg espa-cover-photo" id="espaCoverPhoto" onclick="switchDashboardView('customer')" title="The customer's profile">${esc(R.initials(person))}${flagged ? '<i class="rk-avatar-alert fa-solid fa-exclamation"></i>' : ''}</button>`
+                    : '<span class="rk-head-icon"><i class="fa-solid fa-table-cells-large"></i></span>'}
+                <div class="min-w-0">
+                    ${name ? '<span class="rk-eyebrow">Summary</span>' : ''}
+                    <div class="rk-hello">
+                        <h2 class="rk-title">${name ? `Hello, ${esc(name)}` : 'Summary'}</h2>
+                        ${person ? R.profileButton("switchDashboardView('customer')") : ''}
+                    </div>
+                    <p class="rk-sub">${sources ? `${plural(sources, 'administration', 'administrations')} read in this session, and what ${sources === 1 ? 'it' : 'each of them'} returned.` : 'What this session returned, on one page.'}</p>
+                    ${ids.length || born ? `<div class="rk-docs espa-cover-ids">${ids.map(id => R.documentChip(id)).join('')}${born}</div>` : ''}
+                    ${line ? `<div class="rk-address espa-cover-address"><i class="fa-solid fa-location-dot"></i><span>${esc(line)}${address.title ? ` <em class="rk-tag is-quiet">${esc(address.title)}</em>` : ''}</span></div>` : ''}
+                </div>
+            </header>`;
+    }
+
+    function renderSummary() {
+        const person = isRecord(data().customer?.profile) ? data().customer.profile : null;
+        const modules = modulesOf();
+        const asked = modules.filter(module => module.requested);
+        const off = modules.filter(module => !module.requested);
+        const spans = tileSpans(asked.length);
+        const watch = safely(watchList, [modules], () => []);
+        const dates = safely(datesOf, [], () => []);
+        const documents = safely(documentsOf, [], () => []);
+        return `
+            <div class="rk-page espa-home">
+                ${safely(summaryHead, [person], () => head('fa-solid fa-table-cells-large', 'Summary', 'What this session returned, on one page.'))}
+                ${watch.length ? section('fa-solid fa-bell', 'Worth a look', watch.length, `<div class="rk-card espa-rows">${watch.map(item => watchRow(item, modules)).join('')}</div>`) : ''}
+                ${asked.length
+                    ? section('fa-solid fa-layer-group', 'What the administrations returned', null, `<div class="espa-tiles">${asked.map((module, i) => safely(tile, [module, spans[i]], () => '')).join('')}</div>`)
+                    : empty('fa-solid fa-id-card', 'No record was requested', person ? 'This session asked the administrations for nothing but the profile of the person. «View profile» opens it.' : 'This session asked the administrations for no record.')}
+                ${dates.length ? section('fa-solid fa-timeline', 'Dates on record', dates.length, safely(datesCard, [dates], () => broken('The dates on record'))) : ''}
+                ${documents.length ? section('fa-solid fa-file-lines', 'Documents the administrations issued', documents.length, `<div class="rk-card"><div class="espa-docs">${documents.map(({ file, name }) => safely(documentButton, [file, name], () => '')).join('')}</div></div>`) : ''}
+                ${off.length ? `<p class="espa-home-off"><span>Not requested in this session</span>${off.map(module => `<em><i class="${VIEWS[module.id]?.icon || 'fa-solid fa-lock'}"></i>${esc(module.name || VIEWS[module.id]?.title || '')}</em>`).join('')}</p>` : ''}
+            </div>`;
+    }
+
+    /** Once the summary is on screen, the DGT's photograph takes the place of the initials. */
+    function loadCoverPhoto() {
+        const attachment = window.driverPhotoAttachment ? window.driverPhotoAttachment(results()) : null;
+        if (attachment && window.fetchDriverPhotoUrl) R.showPhoto(document.getElementById('espaCoverPhoto'), () => window.fetchDriverPhotoUrl(attachment));
+    }
+
     // ---------------------------------------------------------------- what the page calls
 
-    const RENDERERS = { work_life: renderWorkLife, driver: renderDriver, taxes: renderTaxes, credit_registry: renderCirbe, academic: renderAcademic, properties: renderProperties };
+    const RENDERERS = { summary: renderSummary, work_life: renderWorkLife, driver: renderDriver, taxes: renderTaxes, credit_registry: renderCirbe, academic: renderAcademic, properties: renderProperties };
 
     /** Draws a records view into the page's root; a view that cannot be drawn says so, never half drawn. */
     function render(view, root) {
         try {
             root.innerHTML = RENDERERS[view] ? RENDERERS[view]() : R.undrawn();
             if (view === 'driver') loadDriverPhoto();
+            if (view === 'summary') loadCoverPhoto();
         } catch (error) {
             console.warn(`Spain Public Administration: the ${view} view could not be drawn`, error);
             root.innerHTML = R.undrawn();
@@ -1008,5 +1457,5 @@
         (writing || Promise.reject(new Error('No clipboard'))).then(() => show('fa-solid fa-check'), () => show('fa-solid fa-xmark'));
     }
 
-    window.ESPA = { render, renderYear: renderYearInto, tab, notRequested, noData, cirbePending, copy };
+    window.ESPA = { render, renderYear: renderYearInto, tab, notRequested, noData, cirbePending, copy, allDates };
 })();

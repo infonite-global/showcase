@@ -2,8 +2,8 @@
  * es-public-administration-records.css
  * What only a Spain Public Administration session's records draw (js/es-public-administration-records.js):
  * a view's summary, the documents an administration signed, the Social Security's tabs, timeline and
- * bases grid, the driving licence and the vehicles, a tax return's lines and the credit registry's
- * operations. Cards, facts, statements, tags, bars, tables and the search are the results kit's
+ * bases grid, the driving licence and the vehicles, a tax return's lines, the credit registry's
+ * operations, and — at the end of this file — the summary a session opens on. Cards, facts, statements, tags, bars, tables and the search are the results kit's
  * (css/results-kit.css, loaded before this): titles and labels on the page's own ground, one card per
  * record, never a card inside a card.
  */
@@ -283,4 +283,133 @@
     .espa-degree-title { font-size: 16px; }
     .espa-property-title { font-size: 16px; }
     .espa-cadastre { align-self: stretch; }
+}
+
+/* ==== the summary a session opens on (renderSummary): the person, what is worth a look, a tile per
+   module the session asked for, the dates on record and the documents signed ==== */
+
+/* ---- its head: the person's picture beside the greeting, then their documents and where they live ---- */
+.espa-cover { align-items: flex-start; gap: 18px; }
+.espa-cover-photo { width: 76px; height: 76px; margin-top: 2px; font-size: 26px; cursor: pointer; transition: transform 150ms, box-shadow 150ms; }
+.espa-cover-photo:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(var(--primary-rgb), 0.36); }
+.espa-cover-photo:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.espa-cover-photo.has-photo { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--primary-container), 0 12px 26px rgba(15,23,42,0.16); }
+.espa-cover-ids { margin-top: 12px; }
+/* the kit's chips lie here on the page's own ground, not in a card */
+.espa-cover-ids .rk-doc { background: #fff; border-color: rgba(15,23,42,0.07); }
+.espa-cover-ids .rk-doc b.espa-cover-born { font-family: inherit; font-weight: 700; }
+.espa-cover-address { margin-top: 10px; }
+/* once the cadastre has found the home, the home hero says the address itself (css/home-hero.css) */
+.espa-cover:has(.hh) .espa-cover-address { display: none; }
+
+/* ---- a card of rows: what is worth a look, the dates on record ---- */
+.espa-rows { gap: 0; padding: 6px; }
+
+.espa-watch { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 14px; text-align: left; transition: background 150ms; }
+.espa-watch:hover { background: #f8fafc; }
+.espa-watch:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.espa-watch-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 11px; background: #f1f5f9; color: #64748b; font-size: 13px; }
+.espa-watch.is-bad .espa-watch-icon { background: #fff1f2; color: #e11d48; }
+.espa-watch.is-warn .espa-watch-icon { background: #fffbeb; color: #d97706; }
+.espa-watch-text { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.espa-watch-text b { font-size: 13px; font-weight: 700; line-height: 1.35; color: #0f172a; }
+.espa-watch-text small { font-size: 12px; font-weight: 500; line-height: 1.45; color: #64748b; }
+.espa-watch-where { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.espa-watch-where i { font-size: 9px; transition: transform 150ms; }
+.espa-watch:hover .espa-watch-where i { transform: translateX(3px); }
+
+/* ---- a tile per module: its name, the figure it is read by and a few rows. Six columns under them,
+   so a row of three, of two or of one is always full (`--span`, tileSpans) ---- */
+.espa-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.espa-tile { grid-column: span var(--span, 2); container-type: inline-size; gap: 12px; }
+.espa-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.espa-tile-head { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
+.espa-tile-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 13px; background: var(--primary-container); color: var(--primary); font-size: 15px; }
+.espa-tile-id { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+/* the line of the tags is kept when a tile has none, so every name of a row sits at one height */
+.espa-tile-id .rk-card-tags { min-height: 17px; flex-wrap: nowrap; overflow: hidden; }
+.espa-tile-id h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.espa-tile-go { align-self: center; flex-shrink: 0; font-size: 12px; color: #cbd5e1; transition: transform 150ms, color 150ms; }
+.espa-tile:hover .espa-tile-go { color: var(--primary); transform: translateX(3px); }
+.espa-tile-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.espa-tile-figure { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.espa-tile-figure b { font-family: 'Outfit', sans-serif; font-size: 34px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.05; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.espa-tile-figure.is-money b { font-family: 'Inter', sans-serif; font-size: 27px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+.espa-tile-figure span { font-size: 12px; font-weight: 600; line-height: 1.4; color: #64748b; }
+.espa-tile-rows { display: flex; flex-direction: column; margin: 0; padding-top: 5px; border-top: 1px solid #f1f5f9; }
+.espa-tile-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; min-width: 0; padding: 6px 0; }
+.espa-tile-rows dt { flex-shrink: 0; font-size: 12px; font-weight: 600; color: #64748b; white-space: nowrap; }
+.espa-tile-rows dd { margin: 0; min-width: 0; text-align: right; font-size: 13px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.espa-tile-rows dd em { font-style: normal; font-weight: 700; color: #94a3b8; }
+/* a row whose label is the long part (an address): the label gives way, its value never does */
+.espa-tile-rows > div.is-long dt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.espa-tile-rows > div.is-long dd { flex-shrink: 0; overflow: visible; }
+.espa-tile-cat { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 7px; background: #f1f5f9; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 800; line-height: 18px; }
+.espa-tile-cat.is-expired { background: #fff1f2; color: #be123c; text-decoration: line-through; }
+.espa-tile-note { margin: 0; font-size: 12px; font-weight: 500; line-height: 1.55; color: #64748b; }
+/* asked for, and nothing came: the tile stays, quieter */
+.espa-tile.is-quiet { background: transparent; border-style: dashed; box-shadow: none; }
+.espa-tile.is-quiet .espa-tile-icon { background: #f1f5f9; color: #94a3b8; }
+/* a tile with room says its figure on one side and its rows on the other */
+@container (min-width: 560px) {
+    .espa-tile-body { flex-direction: row; align-items: center; gap: 28px; }
+    .espa-tile-figure { flex: 0 0 auto; min-width: 210px; }
+    .espa-tile-rows { flex: 1 1 auto; min-width: 0; padding: 0 0 0 28px; border-top: none; border-left: 1px solid #f1f5f9; }
+    .espa-tile-note { max-width: 560px; }
+}
+
+/* ---- the dates on record: the day, a mark on the line that joins them, and what happened ---- */
+.espa-date { position: relative; display: grid; grid-template-columns: 92px 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border-radius: 14px; text-align: left; transition: background 150ms; }
+.espa-date:hover { background: #f8fafc; }
+.espa-date:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.espa-date::before { content: ''; position: absolute; left: 130px; top: 0; bottom: 0; width: 2px; background: #eef2f6; }
+.espa-date:first-child::before { top: 50%; }
+.espa-date:last-child::before { bottom: 50%; }
+.espa-date-day { font-size: 12px; font-weight: 700; color: #475569; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.espa-date-dot { position: relative; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9999px; background: #f1f5f9; color: #64748b; font-size: 11px; box-shadow: 0 0 0 3px #fff; }
+.espa-date:hover .espa-date-dot { box-shadow: 0 0 0 3px #f8fafc; }
+.espa-date-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.espa-date-text b { font-size: 13px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.espa-date-text small { font-size: 12px; font-weight: 500; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.espa-date-go { font-size: 9px; color: #cbd5e1; transition: transform 150ms, color 150ms; }
+.espa-date:hover .espa-date-go { color: var(--primary); transform: translateX(3px); }
+/* what is still ahead, and what has lapsed */
+.espa-date.is-ahead .espa-date-day { color: var(--primary); }
+.espa-date.is-ahead .espa-date-dot { background: var(--primary-container); color: var(--primary); }
+.espa-date.is-bad .espa-date-dot { background: #fff1f2; color: #e11d48; }
+/* where today falls between them */
+.espa-date-now { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 12px; padding: 3px 12px; }
+.espa-date-now > span { text-align: right; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--primary); }
+.espa-date-now::after { content: ''; border-top: 2px dashed rgba(var(--primary-rgb), 0.35); }
+/* the earlier ones wait behind their button */
+.espa-dates.is-short .is-more { display: none; }
+.espa-dates-more { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 4px; padding: 11px 12px 7px; border-top: 1px solid #f1f5f9; font-size: 12px; font-weight: 700; color: var(--primary); }
+.espa-dates-more i { font-size: 10px; transition: transform 150ms; }
+.espa-dates-more:hover i { transform: translateY(2px); }
+
+/* ---- what the session did not ask for, said quietly at the foot ---- */
+.espa-home-off { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 2px 0; }
+.espa-home-off > span { margin-right: 4px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #94a3b8; }
+.espa-home-off em { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 9999px; border: 1px dashed rgba(15,23,42,0.16); color: #64748b; font-size: 11px; font-style: normal; font-weight: 700; }
+.espa-home-off em i { font-size: 10px; color: #94a3b8; }
+
+@media (max-width: 1100px) {
+    .espa-tile { grid-column: span 3; }
+    .espa-tile:last-child:nth-child(odd) { grid-column: span 6; }
+}
+@media (max-width: 640px) {
+    .espa-tile, .espa-tile:last-child:nth-child(odd) { grid-column: span 6; }
+    .espa-cover { gap: 12px; }
+    .espa-cover-photo { width: 56px; height: 56px; font-size: 20px; }
+    .espa-watch { align-items: flex-start; }
+    .espa-watch-where { padding-top: 2px; font-size: 0; gap: 0; }
+    .espa-watch-where i { font-size: 10px; }
+    .espa-date { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: 'dot day go' 'dot text go'; row-gap: 1px; }
+    .espa-date::before { left: 26px; }
+    .espa-date-day { grid-area: day; text-align: left; font-size: 11px; }
+    .espa-date-dot { grid-area: dot; }
+    .espa-date-text { grid-area: text; }
+    .espa-date-text b { white-space: normal; }
+    .espa-date-go { grid-area: go; }
+    .espa-date-now { grid-template-columns: auto minmax(0, 1fr); }
 }
